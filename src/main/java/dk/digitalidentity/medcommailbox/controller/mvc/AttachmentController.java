@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 @RequireUserAccess
 @Controller
@@ -50,11 +51,10 @@ public class AttachmentController {
         auditLogService.log(AuditLogOperation.ATTACHMENT_DOWNLOAD, auditLogService.getDetails(reference, referenceFilename));
 
         final HttpHeaders headers = new HttpHeaders();
-        if (contentType == MediaType.APPLICATION_OCTET_STREAM) {
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                    .filename(referenceFilename)
-                    .build().toString());
-        }
+        // Også et bilag der vises i browseren skal gemmes med sit navn og sin filtype.
+        headers.setContentDisposition((contentType == MediaType.APPLICATION_OCTET_STREAM ? ContentDisposition.attachment() : ContentDisposition.inline())
+                .filename(binaryService.getDownloadFilename(reference), StandardCharsets.UTF_8)
+                .build());
         return ResponseEntity.ok()
                 .contentType(contentType)
                 .contentLength(bytes.length)

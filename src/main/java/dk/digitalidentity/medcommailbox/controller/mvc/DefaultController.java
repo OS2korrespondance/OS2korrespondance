@@ -2,6 +2,7 @@ package dk.digitalidentity.medcommailbox.controller.mvc;
 
 import java.util.Map;
 
+import dk.digitalidentity.medcommailbox.security.SecurityUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.boot.web.error.ErrorAttributeOptions;
@@ -17,21 +18,36 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 
+
 @Controller
 public class DefaultController implements ErrorController {
 	private ErrorAttributes errorAttributes = new DefaultErrorAttributes();
-	
+
 	@GetMapping("/")
 	public String defaultPage() {
 		return "index";
 	}
-	
+
+	@GetMapping("/login-redirect")
+	public String loginRedirect() {
+		if (SecurityUtil.isSendOnlyUser()) {
+			return "redirect:/mail/new";
+		}
+
+		return "redirect:/mailbox/INBOX";
+	}
+
+	@GetMapping("/version")
+	public String version() {
+		return "version";
+	}
+
 	@RequestMapping(value = "/error", produces = "text/html")
 	public String errorPage(Model model, HttpServletRequest request) {
 		Map<String, Object> body = getErrorAttributes(new ServletWebRequest(request));
 
 		model.addAllAttributes(body);
-		
+
 		Object status = body.get("status");
 		if (status != null && status instanceof Integer && (Integer) status == 403) {
 			return "index";

@@ -22,6 +22,8 @@ public class FlywayConfiguration {
 				.target(MigrationVersion.LATEST)
 				.dataSource(dataSource)
 				.baselineOnMigrate(true)
+				// foer-fhir's V1_28_N-migrationer når master efter V1_29+.
+				.outOfOrder(true)
 				.table("schema_version")
 				.locations("classpath:/db/migration")
 				.load();

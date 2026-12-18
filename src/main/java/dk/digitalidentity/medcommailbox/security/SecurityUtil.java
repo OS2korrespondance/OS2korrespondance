@@ -1,9 +1,11 @@
 package dk.digitalidentity.medcommailbox.security;
 
 import dk.digitalidentity.medcommailbox.config.MedcomMailboxConfiguration;
+import dk.digitalidentity.medcommailbox.config.RoleConstants;
 import dk.digitalidentity.medcommailbox.config.Sender;
 import dk.digitalidentity.samlmodule.model.SamlGrantedAuthority;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -19,6 +21,20 @@ import java.util.stream.Collectors;
 public class SecurityUtil {
 	public static boolean isLoggedIn() {
 		return SecurityContextHolder.getContext().getAuthentication() != null;
+	}
+
+	public static boolean isAuthenticated() {
+		final Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		return authentication != null && authentication.isAuthenticated();
+	}
+
+	public static boolean hasAuthority(final String authority) {
+		if (!isAuthenticated()) {
+			return false;
+		}
+
+		return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+				.anyMatch(granted -> Objects.equals(granted.getAuthority(), authority));
 	}
 
 	public static String getUserIP() {
@@ -68,4 +84,9 @@ public class SecurityUtil {
 					.collect(Collectors.toSet());
 		}
 	}
+
+	public static boolean isSendOnlyUser() {
+		return hasAuthority(RoleConstants.SEND_ONLY) && !hasAuthority(RoleConstants.USER);
+	}
+
 }

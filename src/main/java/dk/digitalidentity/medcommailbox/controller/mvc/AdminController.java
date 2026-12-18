@@ -5,7 +5,6 @@ import dk.digitalidentity.medcommailbox.model.entity.Inbox;
 import dk.digitalidentity.medcommailbox.model.entity.enums.MonitoringSubscriberType;
 import dk.digitalidentity.medcommailbox.security.RequireAdminAccess;
 import dk.digitalidentity.medcommailbox.service.MonitoringService;
-import dk.digitalidentity.medcommailbox.service.RecipientService;
 import dk.digitalidentity.medcommailbox.service.InboxSubscriberService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -20,7 +19,6 @@ import java.time.LocalDate;
 public class AdminController {
 	private final MedcomMailboxConfiguration configuration;
 	private final InboxSubscriberService subscriberService;
-	private final RecipientService recipientService;
 	private final MonitoringService monitoringService;
 
     public record InboxDTO(String eanIdentifier,
@@ -37,7 +35,7 @@ public class AdminController {
 
 	@GetMapping("/admin/recipients")
 	public String getRecipients(Model model) {
-		model.addAttribute("recipients", recipientService.getAll());
+		model.addAttribute("lastImport", monitoringService.getOrCreateState().getSorLastImport());
 		return "admin/recipients-list";
 	}
 

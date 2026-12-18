@@ -1,15 +1,13 @@
 package dk.digitalidentity.medcommailbox.dao;
 
-import dk.digitalidentity.medcommailbox.model.entity.enums.IdentifierCode;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import dk.digitalidentity.medcommailbox.model.entity.Recipient;
 
 import java.util.Optional;
 
-public interface RecipientDao extends JpaRepository<Recipient, Long> {
+public interface RecipientDao extends JpaRepository<Recipient, Long>, JpaSpecificationExecutor<Recipient> {
 
-	Optional<Recipient> findByIdentifierAndIdentifierCode(String identifier, IdentifierCode code);
-	Optional<Recipient> findFirstByIdentifierAndIdentifierCodeOrderByIdAsc(String identifier, IdentifierCode code);
-	Optional<Recipient> findFirstByEanIdentifier(String eanIdentifier);
+	Optional<Recipient> findByEanIdentifier(String eanIdentifier);
 }

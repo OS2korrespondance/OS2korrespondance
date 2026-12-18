@@ -1,54 +1,114 @@
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head>
+    <meta charset="UTF-8"/>
     <style>
-        pre {
-            display: block;
-            padding: 9.5px;
-            margin: 0 0 10px;
-            font-size: 13px;
-            line-height: 1.42857143;
-            color: #333;
-            word-break: break-word;
-            white-space: pre-wrap;
-            -moz-white-space: pre-wrap;
-            background-color: #eff2f3;
-            border: 1px solid #d1dade;
-            border-radius: 2px;
-        }
-
+        @page { size: A4; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 12px; color: #676a6c; }
+        h2 { font-size: 20px; font-weight: normal; color: #333; margin: 0 0 10px 0; }
+        h4 { font-size: 14px; color: #333; margin: 18px 0 8px 0; }
+        h5 { font-size: 12px; font-weight: normal; margin: 0 0 10px 0; }
+        p { margin: 0 0 8px 0; }
+        strong { color: #333; }
+        .text-muted { color: #888; }
+        .float-right { float: right; }
+        .label { background-color: #1ab394; color: #fff; padding: 2px 6px; font-size: 10px; font-weight: bold; }
+        .label-warning { background-color: #f8ac59; }
+        .label-danger { background-color: #ed5565; }
+        .header { border-bottom: 1px solid #e7eaec; padding-bottom: 8px; margin-bottom: 12px; }
+        pre.mail-body { font-family: Helvetica, Arial, sans-serif; font-size: 12px; color: #333; white-space: pre-wrap;
+            word-wrap: break-word; background: #fafafa; border: 0; padding: 9px; margin: 0 0 10px 0; }
+        .segment-meta { font-size: 11px; color: #676a6c; margin-bottom: 4px; }
+        .message-segment { border-top: 1px solid #e7eaec; padding: 8px 0; }
+        .segment-body { color: #333; }
+        .hoejre { text-align: right; }
+        .midte { text-align: center; }
+        .current-message { border: 1px solid #1ab394; padding: 8px; margin: 8px 0; }
+        .current-message-label { font-size: 10px; font-weight: bold; color: #1ab394; margin-bottom: 4px; }
+        .files { margin-top: 6px; }
+        .file { border: 1px solid #e7eaec; padding: 6px 8px; margin-bottom: 6px; page-break-inside: avoid; }
+        .file-name { color: #333; }
     </style>
 </head>
 <body>
-	<div>
-        <h2 th:text="'Emne: ' + ${mail.subject}"></h2>
-        <div>
-            <h5>
-                <span th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" th:text="${#temporals.format(mail.sent, 'dd/MM/yyyy HH:mm')}"></span>
-                <span th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" th:text="${#temporals.format(mail.received, 'dd/MM/yyyy HH:mm')}"></span>
-                <span th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}">
-                    <strong>Fra:</strong> <span th:text="${mail.sender.fullOrganisationName}"></span>
-                </span>
-                <span th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}">
-                    <strong>Til:</strong> <span th:text="${mail.recipient.fullOrganisationName}"></span>
-                </span>
-            </h5>
+    <div class="header">
+        <h2>
+            <span th:if="${mail.messageKind != null and mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).INBOX}"
+                  class="text-muted" th:text="${mail.messageKind.displayValue} + ' · '"></span>
+            <th:block th:if="${mail.category != null}">
+                <strong th:text="${mail.category.displayName}"></strong><span th:unless="${#strings.isEmpty(mail.subject)}" th:text="' · ' + ${mail.subject}"></span>
+            </th:block>
+            <span th:if="${mail.category == null}" th:text="'Emne: ' + (${#strings.isEmpty(mail.subject)} ? 'Intet emne' : ${mail.subject})"></span>
+        </h2>
+        <h5>
+            <span th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" class="float-right" th:text="${#temporals.format(mail.sent, 'dd/MM/yyyy HH:mm')}"></span>
+            <span th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" class="float-right"
+                  th:text="${#temporals.format(nyesteAfsnitTid != null ? nyesteAfsnitTid : mail.received, 'dd/MM/yyyy HH:mm')}"></span>
+            <span th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}"><strong>Fra:</strong> <span th:text="${mail.sender.fullOrganisationName}"></span></span>
+            <span th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}"><strong>Til:</strong> <span th:text="${mail.recipient.fullOrganisationName}"></span></span>
+            <th:block th:if="${mail.associatedIdentifier != null}"
+                      th:with="postkasse=${associatedOrganisationName != null ? associatedOrganisationName + ' (Lokationsnr. ' + mail.associatedIdentifier + ')' : 'Lokationsnr. ' + mail.associatedIdentifier}">
+                &#160;<span th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}"><strong>Til:</strong> <span th:text="${postkasse}"></span></span>
+                &#160;<span th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}"><strong>Fra:</strong> <span th:text="${postkasse}"></span></span>
+            </th:block>
+        </h5>
+        <p th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT or nyesteAfsnitTid == null}" class="text-muted" th:text="${modtagetTekst}"></p>
+
+        <th:block th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}">
+            <div th:if="${mail.senderDepartmentName != null}"><strong>Afsenders afdelingsnavn: </strong><span th:text="${mail.senderDepartmentName}"></span></div>
+            <div th:if="${mail.sender.getUnitName() != null}"><strong>Afsenders enhed: </strong><span th:text="${mail.sender.getUnitName()}"></span></div>
+            <div th:if="${mail.senderMedicalSpecialityCode != null}"><strong>Afsenders medicinske speciale: </strong><span th:text="${mail.senderMedicalSpecialityCode.displayValue}"></span></div>
+            <div th:if="${mail.sender.phoneNumber != null}"><strong>Afsenders telefon: </strong><span th:text="${mail.sender.phoneNumber}"></span></div>
+            <th:block th:if="${mail.senderDepartmentName != null}">
+                <div><strong>Afsenders adresse: </strong></div>
+                <div th:if="${mail.sender.getStreetName() != null}" th:text="${mail.sender.getStreetName()}"></div>
+                <p>
+                    <span th:if="${mail.sender.getPostcodeIdentifier() != null}" th:text="${mail.sender.getPostcodeIdentifier()}"></span>
+                    <span th:if="${mail.sender.getDistrictName() != null}" th:text="${mail.sender.getDistrictName()}"></span>
+                </p>
+            </th:block>
+        </th:block>
+        <div th:if="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT && mail.receivedNegativeReceipt}">
+            <p th:if="${log != null && log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).TRANSIENT}"><span class="label label-warning">Midlertidig fejl</span> <strong>Årsag:</strong> <span th:if="${mail.negativeReceiptReason != null}" th:text="${mail.negativeReceiptReason}"></span></p>
+            <p th:unless="${log != null && log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).TRANSIENT}"><span class="label label-danger">Negativ kvittering</span> <strong>Afvisningsgrund:</strong> <span th:if="${mail.negativeReceiptReason != null}" th:text="${mail.negativeReceiptReason}"></span></p>
         </div>
-        <p th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" th:if="${mail.senderDepartmentName != null}"><strong>Afsenders afdelingsnavn: </strong><span th:text="${mail.senderDepartmentName}"></span></p>
-        <p th:unless="${mail.originalFolder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" th:if="${mail.senderMedicalSpecialityCode != null}"><strong>Afsenders medicinske speciale: </strong><span th:text="${mail.senderMedicalSpecialityCode.displayValue}"></span></p>
         <p>
             <strong>Patient:</strong>
-            <span th:text="${mail.patient.name} + ' (' + ${mail.patient.cpr} + ' - ' + ${mail.patient.episodeOfCareStatusCode.displayValue} + ')'"></span>
+            <span th:text="${mail.patient.name} + ' (' + ${T(dk.digitalidentity.medcommailbox.util.PatientIdentifier).display(mail.patient.cpr, mail.patient.alternativeIdentifier)}
+                + (${mail.patient.episodeOfCareStatusCode != null} ? ' - ' + ${mail.patient.episodeOfCareStatusCode.displayValue} : '')
+            + ')'"></span>
+            <span th:if="${mail.patient.otherIdentifiers != null}" class="text-muted" th:text="' — også modtaget: ' + ${mail.patient.otherIdentifiers}"></span>
             <span th:if="${mail.patient.streetName != null}" th:text="'- ' + ${mail.patient.streetName}"></span>
             <span th:if="${mail.patient.suburbName != null}" th:text="', ' + ${mail.patient.suburbName}"></span>
             <span th:if="${mail.patient.postCodeIdentifier != null}" th:text="', ' + ${mail.patient.postCodeIdentifier}"></span>
             <span th:if="${mail.patient.districtName != null}" th:text="' ' + ${mail.patient.districtName}"></span>
         </p>
-        <p th:if="${mail.highPriority}"><span>Høj prioritet</span></p>
+        <p th:if="${mail.highPriority}"><span class="label">Høj prioritet</span></p>
+        <th:block th:if="${mail.fhirMessage}">
+            <p th:if="${mail.specificSender != null}"><strong>Specifik afsender:</strong> <span th:text="${mail.specificSender}"></span></p>
+            <p th:if="${mail.specificRecipient != null}"><strong>Specifik modtager:</strong> <span th:text="${mail.specificRecipient}"></span></p>
+        </th:block>
     </div>
 
-    <div class="mail-box">
-        <pre class="mail-body" style="border: 0px; background: #FAFAFA;" th:utext="${content}"></pre>
+    <div th:if="${conversation.isEmpty()}" th:insert="~{pdf/own_message :: ownMessage}"></div>
+
+    <div th:if="${mail.fhirMessage and threadSegments != null and !threadSegments.isEmpty()}">
+        <h4 th:text="${conversation.isEmpty()} ? 'Resten af samtalen' : 'Samtalen'"></h4>
+        <th:block th:each="payload : ${conversation.isEmpty() ? threadSegments : conversation}">
+            <div th:if="${!conversation.isEmpty() and mail.isOwnLatestText(payload)}" class="current-message">
+                <div class="current-message-label">Denne besked</div>
+                <th:block th:insert="~{pdf/own_message :: ownMessage}"></th:block>
+            </div>
+            <div th:unless="${!conversation.isEmpty() and mail.isOwnLatestText(payload)}" class="message-segment">
+                <div class="segment-meta" th:unless="${payload.attachment and payload.authorName == null}"
+                     th:text="${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).signature(payload)}"></div>
+                <div th:if="${payload.attachment}" class="file-name">
+                    <span th:text="'Bilag: ' + ${payload.attachmentTitle}"></span>
+                    <span class="text-muted" th:unless="${payload.attachmentIncluded}">(vedhæftning fra tidligere besked)</span>
+                </div>
+                <div th:unless="${payload.attachment}" class="segment-body" th:utext="${segmentTekst.get(payload)}"></div>
+            </div>
+        </th:block>
     </div>
 </body>
 </html>

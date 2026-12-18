@@ -17,6 +17,7 @@ import java.util.UUID;
 import dk.digitalidentity.medcommailbox.config.Sender;
 import dk.digitalidentity.medcommailbox.event.NotificationEvent;
 import dk.digitalidentity.medcommailbox.model.entity.Inbox;
+import dk.digitalidentity.medcommailbox.model.entity.enums.MessageFormat;
 import dk.digitalidentity.simple_queue.QueueMessage;
 import dk.digitalidentity.simple_queue.json.JsonSimpleMessage;
 import org.apache.commons.lang3.StringUtils;
@@ -49,7 +50,6 @@ import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.Acknowledgement
 import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.ClinicalEmail;
 import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.ClinicalInformationNotSignedType;
 import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.Emessage;
-import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.IdentifierCodeType;
 import dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2006._07._01.VersionCodeType;
 import jakarta.transaction.Transactional;
 import jakarta.xml.bind.JAXBException;
@@ -121,6 +121,10 @@ public class MailReceiver implements MedcomReceiver {
                     log.info("Sending new negative (wrong verison code) receipt for with envelope identifier {} and letter identifier {}", message.getEnvelope().getIdentifier(), clinicalEmail.getLetter().getIdentifier());
                     sendWrongVersionNegativeReceipt(message, medcomXml.getFileContents(), existingLog);
                 }
+                else if (isReceiverNotConfigured(clinicalEmail)) {
+                    log.info("Sending new negative (unknown receiver) receipt for with envelope identifier {} and letter identifier {}", message.getEnvelope().getIdentifier(), clinicalEmail.getLetter().getIdentifier());
+                    sendUnknownReceiverNegativeReceipt(message, medcomXml.getFileContents(), existingLog);
+                }
             }
 
             FailedS3Key failed = new FailedS3Key();
@@ -139,8 +143,15 @@ public class MailReceiver implements MedcomReceiver {
             return;
         }
 
-        if (config.getSenders().stream().noneMatch(s -> s.getEanIdentifier().equals(clinicalEmail.getReceiver().getEANIdentifier()))) {
-            log.error("Mail with s3 key {} has a recipient identifier that are not configured on this instance: {}. Skipping this time. You have to update the configuration to receive this mail.", s3Key, clinicalEmail.getReceiver().getIdentifier());
+        if (isReceiverNotConfigured(clinicalEmail)) {
+            log.error("Mail with s3 key {} is addressed to EANIdentifier {} ({} {}), which is not configured as a sender on this instance. Will send negative receipt.",
+                    s3Key, clinicalEmail.getReceiver().getEANIdentifier(), clinicalEmail.getReceiver().getIdentifierCode(), clinicalEmail.getReceiver().getIdentifier());
+
+            FailedS3Key failed = new FailedS3Key();
+            failed.setS3FileKey(s3Key);
+            failedS3KeyService.save(failed);
+
+            sendUnknownReceiverNegativeReceipt(message, medcomXml.getFileContents(), null);
             return;
         }
 
@@ -163,12 +174,15 @@ public class MailReceiver implements MedcomReceiver {
             sender.setFullOrganisationName(clinicalEmail.getSender().getOrganisationName() + " - " + clinicalEmail.getSender().getDepartmentName());
             sender = recipientService.save(sender);
         }
-        sender.setDepartmentName(clinicalEmail.getSender().getDepartmentName());
-        sender.setUnitName(clinicalEmail.getSender().getUnitName());
-        sender.setStreetName(clinicalEmail.getSender().getStreetName());
-        sender.setDistrictName(clinicalEmail.getSender().getDistrictName());
-        sender.setPostcodeIdentifier(clinicalEmail.getSender().getPostCodeIdentifier());
-        sender.setPhoneNumber(clinicalEmail.getSender().getTelephoneSubscriberIdentifier());
+        // SOR's adresse gælder; ellers viser søgningen beskedens udgave indtil næste import.
+        if (!sender.isFromSor()) {
+            sender.setDepartmentName(clinicalEmail.getSender().getDepartmentName());
+            sender.setUnitName(clinicalEmail.getSender().getUnitName());
+            sender.setStreetName(clinicalEmail.getSender().getStreetName());
+            sender.setDistrictName(clinicalEmail.getSender().getDistrictName());
+            sender.setPostcodeIdentifier(clinicalEmail.getSender().getPostCodeIdentifier());
+            sender.setPhoneNumber(clinicalEmail.getSender().getTelephoneSubscriberIdentifier());
+        }
         mail.setSender(sender);
         mail.setSubject(clinicalEmail.getAdditionalInformation() != null && clinicalEmail.getAdditionalInformation().getSubject() != null ? clinicalEmail.getAdditionalInformation().getSubject() : "Intet emne");
 
@@ -193,12 +207,8 @@ public class MailReceiver implements MedcomReceiver {
         mail.setStatus(Status.DONE);
         mail.setEnvelopeIdentifier(message.getEnvelope().getIdentifier());
         mail.setLetterIdentifier(clinicalEmail.getLetter().getIdentifier());
-        mail.setHighPriority(clinicalEmail.getAdditionalInformation().getPriority().equals("høj_prioritet"));
-        if (IdentifierCodeType.LOKATIONSNUMMER == clinicalEmail.getReceiver().getIdentifierCode()) {
-            mail.setAssociatedIdentifier(clinicalEmail.getReceiver().getIdentifier());
-        } else {
-            mail.setAssociatedIdentifier(clinicalEmail.getReceiver().getEANIdentifier());
-        }
+        mail.setHighPriority(clinicalEmail.getAdditionalInformation() != null && "høj_prioritet".equals(clinicalEmail.getAdditionalInformation().getPriority()));
+        mail.setAssociatedIdentifier(clinicalEmail.getReceiver().getEANIdentifier());
         clinicalEmail.getReferences().forEach(ref -> {
                     final Reference reference = fromMedcom(ref);
                     reference.setMail(mail);
@@ -241,6 +251,11 @@ public class MailReceiver implements MedcomReceiver {
         logService.save(log);
     }
 
+    private boolean isReceiverNotConfigured(final ClinicalEmail clinicalEmail) {
+        return config.getSenders().stream()
+                .noneMatch(s -> StringUtils.equals(s.getEanIdentifier(), clinicalEmail.getReceiver().getEANIdentifier()));
+    }
+
     private static Patient createPatient(final ClinicalEmail clinicalEmail) {
         Patient patient = new Patient();
         patient.setCpr(clinicalEmail.getPatient().getCivilRegistrationNumber() == null ? clinicalEmail.getPatient().getAlternativeIdentifier() : clinicalEmail.getPatient().getCivilRegistrationNumber());
@@ -265,6 +280,7 @@ public class MailReceiver implements MedcomReceiver {
                     receiptResult.getEnvelopeIdentifier(), receiptResult.getLetterIdentifier(), false);
             if (mail != null) {
                 mail.setReceivedNegativeReceipt(receiptResult.getReceiptType() != ReceiptType.POSITIVE);
+                mail.setNegativeReceiptReason(receiptResult.getRefuseText());
                 mailService.save(mail);
                 return true;
             }
@@ -274,46 +290,51 @@ public class MailReceiver implements MedcomReceiver {
         return false;
     }
 
-    @Override
-    public void negativeReceipt(final MedcomXml xml, final Exception ex) {
-        if (!(xml.getParsedValue() instanceof Emessage emessage))  {
-            log.error("Do not know what to do with {}", xml.getS3Key());
-            return;
-        }
-        final Optional<ClinicalEmail> clinicalEmailOpt = getClinicalEmail(emessage);
-        if (clinicalEmailOpt.isEmpty()) {
-            sendNegativeReceiptFromRawXml(xml, ex);
-            return;
-        }
-        final ClinicalEmail clinicalEmail = clinicalEmailOpt.get();
-        final LocalDateTime now = LocalDateTime.now();
-        final String refuseText = refuseTextFromException(ex);
-        final String refuseCode = refuseCodeFromException(ex);
-        final dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2005._08._07.Emessage negReceipt = emessageMapper.createNegativeReceipt(emessage, now, refuseText, refuseCode);
-        final String negativeXml = marshal(marshaller2005, negReceipt);
-        final byte[] file = negativeXml.getBytes(StandardCharsets.ISO_8859_1);
-        final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy_mm_dd_HH_mm_ss");
-        final String uuid = UUID.randomUUID().toString();
-        final String fileKey = uuid+"_negative_receipt_"+now.format(dateFormatter)+".xml";
-        s3Service.upload(config.getS3().getOutDirectory(), fileKey, file);
+	@Override
+	public void negativeReceipt(final MedcomXml xml, final Exception ex) {
+		if (!(xml.getParsedValue() instanceof Emessage emessage)) {
+			log.error("Do not know what to do with {}", xml.getS3Key());
+			return;
+		}
+		sendOioXmlNegativeReceipt(xml, emessage, ex);
+	}
 
-        MedcomLog log = new MedcomLog();
-        log.setMailXml(new String(xml.getFileContents(), StandardCharsets.ISO_8859_1));
-        log.setMailTts(now);
-        log.setIncomming(true);
-        log.setReceiptType(ReceiptType.NEGATIVE);
-        log.setEnvelopeIdentifier(emessage.getEnvelope().getIdentifier());
-        log.setLetterIdentifier(clinicalEmail.getLetter().getIdentifier());
-        log.setNegativeReceiptReason(ex.getLocalizedMessage());
-        log.setReceiptXml(negativeXml);
-        log.setReceiptTts(now);
-        log.setReceiptS3FileKey(fileKey);
-        logService.save(log);
+	private void sendOioXmlNegativeReceipt(final MedcomXml xml, final Emessage emessage, final Exception ex) {
+		final Optional<ClinicalEmail> clinicalEmailOpt = getClinicalEmail(emessage);
+		if (clinicalEmailOpt.isEmpty()) {
+			sendNegativeReceiptFromRawXml(xml, ex);
+			return;
+		}
+		final ClinicalEmail clinicalEmail = clinicalEmailOpt.get();
+		final LocalDateTime now = LocalDateTime.now();
+		final String refuseText = refuseTextFromException(ex);
+		final String refuseCode = refuseCodeFromException(ex);
+		final dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2005._08._07.Emessage negReceipt = emessageMapper.createNegativeReceipt(emessage, now, refuseText, refuseCode);
+		final String negativeXml = marshal(marshaller2005, negReceipt);
+		final byte[] file = negativeXml.getBytes(StandardCharsets.ISO_8859_1);
+		final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss");
+		final String uuid = UUID.randomUUID().toString();
+		final String fileKey = uuid + "_negative_receipt_" + now.format(dateFormatter) + ".xml";
+		s3Service.upload(config.getS3().getOutDirectory(), fileKey, file);
 
-        FailedS3Key failedS3Key = new FailedS3Key();
-        failedS3Key.setS3FileKey(xml.getS3Key());
-        failedS3KeyService.save(failedS3Key);
-    }
+		MedcomLog log = new MedcomLog();
+		log.setMailXml(new String(xml.getFileContents(), StandardCharsets.ISO_8859_1));
+		log.setMailTts(now);
+		log.setIncomming(true);
+		log.setReceiptType(ReceiptType.NEGATIVE);
+		log.setEnvelopeIdentifier(emessage.getEnvelope().getIdentifier());
+		log.setLetterIdentifier(clinicalEmail.getLetter().getIdentifier());
+		log.setNegativeReceiptReason(ex.getLocalizedMessage());
+		log.setReceiptXml(negativeXml);
+		log.setReceiptTts(now);
+		log.setReceiptS3FileKey(fileKey);
+		log.setMessageFormat(MessageFormat.OIOXML);
+		logService.save(log);
+
+		FailedS3Key failedS3Key = new FailedS3Key();
+		failedS3Key.setS3FileKey(xml.getS3Key());
+		failedS3KeyService.save(failedS3Key);
+	}
 
     private void sendNegativeReceiptFromRawXml(final MedcomXml xml, final Exception ex) {
         try {
@@ -380,10 +401,21 @@ public class MailReceiver implements MedcomReceiver {
     }
 
     private void sendWrongVersionNegativeReceipt(Emessage message, byte[] xml, MedcomLog existingLog) {
+        final ClinicalEmail clinicalEmail = getClinicalEmail(message).orElseThrow();
+        final String refuseText = "Brev med nummeret " + clinicalEmail.getLetter().getIdentifier() + ", afsendt " + message.getEnvelope().getSent().getDate() + " kl. " + message.getEnvelope().getSent().getTime() + " kunne ikke modtages på grund af forkert versionsnummer. Vi modtager kun beskeder med versionsnummer XD9134L og af typen korrespondance.<Break/>Med venlig hilsen<Break/>Fælles forløb";
+        sendNegativeReceipt(message, xml, existingLog, refuseText, "problem_med_version");
+    }
+
+    private void sendUnknownReceiverNegativeReceipt(Emessage message, byte[] xml, MedcomLog existingLog) {
+        final ClinicalEmail clinicalEmail = getClinicalEmail(message).orElseThrow();
+        final String refuseText = "Brev med nummeret " + clinicalEmail.getLetter().getIdentifier() + ", afsendt " + message.getEnvelope().getSent().getDate() + " kl. " + message.getEnvelope().getSent().getTime() + " kunne ikke modtages, da lokationsnummer " + clinicalEmail.getReceiver().getEANIdentifier() + " ikke er registreret som modtager i dette system.";
+        sendNegativeReceipt(message, xml, existingLog, refuseText, "ukendt_lokationsnummer");
+    }
+
+    private void sendNegativeReceipt(Emessage message, byte[] xml, MedcomLog existingLog, String refuseText, final String refuseCode) {
         LocalDateTime now = LocalDateTime.now();
         final ClinicalEmail clinicalEmail = getClinicalEmail(message).orElseThrow();
-        String refuseText = "Brev med nummeret " + clinicalEmail.getLetter().getIdentifier() + ", afsendt " + message.getEnvelope().getSent().getDate() + " kl. " + message.getEnvelope().getSent().getTime() + " kunne ikke modtages på grund af forkert versionsnummer. Vi modtager kun beskeder med versionsnummer XD9134L og af typen korrespondance.<Break/>Med venlig hilsen<Break/>Fælles forløb";
-        dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2005._08._07.Emessage eMessage = emessageMapper.createNegativeReceipt(message, now, refuseText, "problem_med_version");
+        dk.oio.rep.sundcom_dk.medcom_dk.xml.schemas._2005._08._07.Emessage eMessage = emessageMapper.createNegativeReceipt(message, now, refuseText, refuseCode);
 
         String negativeXml = marshal(marshaller2005, eMessage);
         if (StringUtils.isEmpty(negativeXml)) {
@@ -391,7 +423,7 @@ public class MailReceiver implements MedcomReceiver {
         }
 
         byte[] file = negativeXml.getBytes(StandardCharsets.ISO_8859_1);
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy_mm_dd_HH_mm_ss");
+        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss");
         String uuid = UUID.randomUUID().toString();
         String fileKey = uuid+"_negative_receipt_"+now.format(dateFormatter)+".xml";
         s3Service.upload(config.getS3().getOutDirectory(), fileKey, file);
@@ -443,7 +475,7 @@ public class MailReceiver implements MedcomReceiver {
 			reply.setSent(LocalDateTime.now());
 			reply.setSubject(inbox.getAutoReplySubject() != null ? inbox.getAutoReplySubject() : "Automatisk svar");
 			reply.setContent(inbox.getAutoReplyMessage() != null ? inbox.getAutoReplyMessage() : "");
-			reply.setAssociatedIdentifier(receiverEan);
+			reply.setAssociatedIdentifier(configSender.getEanIdentifier());
 			reply.setAnswerTo(originalMail);
 			reply.setRead(true);
 			reply.setOriginalFolder(Folder.SENT);

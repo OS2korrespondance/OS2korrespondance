@@ -5,6 +5,43 @@ All notable changes to the project MUST be documented in this file.
 The format can be based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to adher to [Semantic Versioning](http://semver.org/).
 
+## [1.7.0] - 2026-12-18
+Release 2026r3
+
+### Added
+- [KORRES-39](https://os2web.atlassian.net/browse/KORRES-39) SOR integration
+- [KORRES-64](https://os2web.atlassian.net/browse/KORRES-64) Begrænsning af adgang til post
+- [KORRES-60](https://os2web.atlassian.net/browse/KORRES-60) Synlig visning af OS2korrespondance version
+- [KORRES-61](https://os2web.atlassian.net/browse/KORRES-61) Opdeling af notifikationer
+- [KORRES-62](https://os2web.atlassian.net/browse/KORRES-62) Alarm ved grå kvitteringer i Medcom-loggen
+- [KORRES-40](https://os2web.atlassian.net/browse/KORRES-40) Konvertering til FHIR
+
+### Changed
+- CPR-opslag i sygesikringsregistret (SF0830) går via serviceplatform-broker. Keystore-opsætningen erstattes af broker-URL og API-nøgle
+- Containeren kører som uid 1000 i stedet for root, og tidszonen sættes med `TZ` i stedet for `CONTAINER_TIMEZONE`
+- Standard-heapen er hævet fra 256 MB til 1 GB og kan overstyres med `JAVA_OPTS`
+- Største bilag er sænket fra 100 MB til 70 MB, så den færdige besked holder sig under MedComs grænse på 100 MB
+- Mailafsendelsen kan konfigureres (port, protokol, STARTTLS, afsendernavn) og slås fra
+- PDF-eksporten viser hele samtalen og bilagenes metadata
+
+### Fixed
+- [KORRES-55](https://os2web.atlassian.net/browse/KORRES-55) Automatisk sletning tager også ulæste, arkiverede og sendte beskeder
+- [KORRES-57](https://os2web.atlassian.net/browse/KORRES-57) Overvågningsalarmen fra MedcomFileSync viser den egentlige årsag, når fillisten ikke kan hentes
+- MedcomFileSync starter en ny logfil hver nat og beholder kun de seneste 31. Før stoppede logningen, når filen nåede 1 GB
+- MedcomFileSync-installeren overskriver ikke længere en eksisterende appsettings.json
+- Overvågningen giver ikke længere alarm om natten, når MedcomFileSync efter planen ikke kører. Stilletiden kan indstilles under administration
+- En bruger med brugerrollen tildelt for flere lokationsnumre så kun én postkasse
+- Ved flere forudindlæste bilag kunne et af dem mangle i den afsendte besked og i arkivpakken
+- Samtidige API-uploads til samme gruppe kunne overskrive hinanden, og en fil med et navn, der allerede fandtes i gruppen, fik uploaden til at fejle
+- Arkiv-PDF'en viser, hvilke filer der er vedhæftet beskeden
+- Oprydningen af MedCom-loggen sletter også de store beskeder, der ligger i S3
+- Beskeder til et ukendt lokationsnummer afvises med negativ kvittering
+- Positive transportkvitteringer fra VANS-operatøren slettes i stedet for at give alarm
+- De natlige job kører også den nat, sommertiden starter
+
+### Security
+- Runtime-image er låst til Corretto 21.0.13.1.2 (CVE-2026-114938)
+
 ## [1.6.0] - 2026-05-11
 Release 2026r2
 

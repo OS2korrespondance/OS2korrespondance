@@ -6,6 +6,10 @@ import org.springframework.http.MediaType;
 public class MedcomContentType {
 
     public static MediaType contentTypeFor(final String objectExtensionCode) {
+        // Et modtaget FHIR-bilag uden kendt contentType har ingen kode.
+        if (objectExtensionCode == null) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
         return switch (ObjectExtensionCodeType.fromValue(objectExtensionCode)) {
             case PCX, PLO, INH, FNX, BIN, ZIP, COM, RMI, MID, AVI, WAV, EXE, XLS, WPD, DOC, RTF, SCP, DCM, MPG, BMP,
                  TIFF -> MediaType.APPLICATION_OCTET_STREAM;

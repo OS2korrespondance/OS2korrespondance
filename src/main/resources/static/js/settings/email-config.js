@@ -50,8 +50,7 @@ function loadDataTable() {
                 "responsive": true,
                 "autoWidth": false,
                 "columnDefs": [
-                    { "orderable": false, "searchable": false, "targets": 0 },
-                    { "orderable": false, "searchable": false, "targets": 1 }
+                    { "orderable": false, "searchable": false, "targets": [0, 1, 2, 3] }
                 ],
                 "language": {
                     "search": "Søg",
@@ -169,9 +168,48 @@ function setNegativeReceiptNotification(elem) {
         processData: false,
         success: function () {
             toastr.success("Opdateret!");
+            // Reload so subscriber checkboxes' disabled state reflects the new global switch
+            loadDataTable();
         },
         error: function () {
             toastr.error("Fejl!");
         }
     });
 }
+
+// Shared by the two per-subscriber notification checkboxes (new message / negative receipt)
+function updateSubscriberNotification(elem, url) {
+    var inboxEan = elem.dataset.inbox;
+    var email = elem.dataset.email;
+    var value = $(elem).prop('checked');
+
+    $.ajax({
+        url: url,
+        type: 'POST',
+        headers: { 'X-CSRF-TOKEN': token },
+        data: JSON.stringify({
+            inboxEan: inboxEan,
+            email: email,
+            value: value
+        }),
+        cache: false,
+        contentType: 'application/json',
+        processData: false,
+        success: function () {
+            toastr.success("Opdateret!");
+        },
+        error: function () {
+            toastr.error("Fejl!");
+        }
+    });
+}
+
+// Delegated because #recipientsTable's rows are re-rendered by loadDataTable(), while #emailConfiguration persists
+$(function () {
+    $('#emailConfiguration').on('change', '.js-notify-new-message', function () {
+        updateSubscriberNotification(this, '/rest/admin/settings/setSubscriberNotifyNewMessage');
+    });
+    $('#emailConfiguration').on('change', '.js-notify-negative-receipt', function () {
+        updateSubscriberNotification(this, '/rest/admin/settings/setSubscriberNotifyNegativeReceipt');
+    });
+});

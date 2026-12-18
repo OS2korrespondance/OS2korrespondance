@@ -5,6 +5,7 @@ import dk.digitalidentity.medcommailbox.dao.BinaryDao;
 import dk.digitalidentity.medcommailbox.model.entity.Binary;
 import dk.digitalidentity.medcommailbox.model.entity.BinaryMessage;
 import dk.digitalidentity.medcommailbox.model.entity.Mail;
+import dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType;
 import dk.digitalidentity.medcommailbox.service.S3Service;
 import dk.digitalidentity.medcommailbox.util.XmlUtil;
 import dk.oio.rep.medcom_dk.xml.schemas._2012._03._28.BinaryLetter;
@@ -222,6 +223,13 @@ public class EmessageMapper {
         List<Reference> referenceList = new ArrayList<>();
 
         for(dk.digitalidentity.medcommailbox.model.entity.Reference mailRef : mail.getReferences()) {
+            if (mailRef.getReferenceType() == ReferenceType.URL) {
+                Reference link = new Reference();
+                link.setRefDescription(mailRef.getReferenceDescription());
+                link.setURL(mailRef.getReferenceUrl());
+                referenceList.add(link);
+                continue;
+            }
             final Binary binary = binaryDao.findFirstByIdentifier(ensureDashes(mailRef.getObjectIdentifier()))
                     .orElseThrow(() -> new IllegalArgumentException("Could not find binary file"));
             Reference reference = new Reference();

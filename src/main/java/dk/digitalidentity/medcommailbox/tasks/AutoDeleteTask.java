@@ -27,7 +27,7 @@ public class AutoDeleteTask {
 			return;
 		}
 
-		log.info("Auto deleting read mails.");
+		log.info("Auto deleting mails.");
 
 		mailService.autoDelete();
 	}

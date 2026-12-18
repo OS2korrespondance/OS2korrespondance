@@ -26,6 +26,12 @@ public class InboxSubscriber {
 	@Column
 	private String email;
 
+	@Column(name = "notify_new_message", nullable = false)
+	private boolean notifyNewMessage = true;
+
+	@Column(name = "notify_negative_receipt", nullable = false)
+	private boolean notifyNegativeReceipt = true;
+
 	@ManyToOne(fetch = FetchType.LAZY, cascade = { CascadeType.MERGE, CascadeType.PERSIST})
 	@JoinColumn(name = "inbox_id")
 	private Inbox inbox;

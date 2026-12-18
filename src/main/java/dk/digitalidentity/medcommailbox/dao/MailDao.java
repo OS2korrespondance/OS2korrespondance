@@ -7,8 +7,11 @@ import java.util.Optional;
 import java.util.Set;
 
 import dk.digitalidentity.medcommailbox.model.entity.InboxFolder;
-import dk.digitalidentity.medcommailbox.model.entity.Recipient;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 
 import dk.digitalidentity.medcommailbox.model.entity.Mail;
 import dk.digitalidentity.medcommailbox.model.entity.enums.Folder;
@@ -48,6 +51,11 @@ public interface MailDao extends JpaRepository<Mail, Long> {
 													  @Param("locationsNumbers") final Set<String> locationsNumbers);
 
 	Mail findById(long id);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from Mail m where m.id = :id")
+	Mail findByIdForUpdate(@Param("id") long id);
+
 	long deleteByDraftTrueAndCreatedBefore(LocalDateTime before);
 	List<Mail> findByOriginalFolderAndDraftFalseAndS3FileKeyNotNull(Folder folder);
 	@Query("select a from Mail a join MedcomLog l on l.envelopeIdentifier=:envelopeIdentifier and l.letterIdentifier=:letterIdentifier " +
@@ -57,10 +65,26 @@ public interface MailDao extends JpaRepository<Mail, Long> {
 																@Param("incoming") Boolean incoming);
 	List<Mail> findByDeletedDateBeforeAndFolder(LocalDate before, Folder folder);
 
+	/** Beskederne i en tråd, afgrænset til den postkasse den åbnede besked hører til. */
+	List<Mail> findByConversationIdAndAssociatedIdentifierAndDraftFalseAndFolderNot(
+			String conversationId, String associatedIdentifier, Folder folder);
+
 	Optional<Mail> findFirstByOriginalFolderAndReferencesObjectIdentifier(Folder originalFolder, @Param("objectIdentifier") final String objectIdentifier);
 
-	long countByRecipientIs(final Recipient recipient);
 
-	List<Mail> findByFolderAndReadTrueAndDraftFalseAndAssociatedIdentifierAndReceivedBefore(
-			Folder folder, String associatedIdentifier, LocalDateTime received);
+	// Svar og autosvar går til den der skrev, og siger intet om hvem afsenderen selv vælger at skrive til.
+	@Query("SELECT m.recipient.id FROM Mail m WHERE m.associatedIdentifier = :senderEan AND m.originalFolder = dk.digitalidentity.medcommailbox.model.entity.enums.Folder.SENT"
+			+ " AND m.draft = false AND m.answerTo IS NULL AND m.recipient IS NOT NULL AND m.sent >= :since"
+			+ " GROUP BY m.recipient.id ORDER BY MAX(m.sent) DESC")
+	List<Long> findRecipientIdsWrittenToBy(@Param("senderEan") String senderEan, @Param("since") LocalDateTime since, Pageable page);
+
+
+	// Sendte beskeder har intet modtagelsestidspunkt
+	@Modifying(clearAutomatically = true)
+	@Query("update Mail m set m.folder=:deleted, m.deletedDate=:today where m.folder <> :deleted and m.draft=false " +
+			"and m.associatedIdentifier=:associatedIdentifier and coalesce(m.received, m.sent) < :cutoff")
+	int autoDelete(@Param("deleted") Folder deleted,
+				   @Param("today") LocalDate today,
+				   @Param("associatedIdentifier") String associatedIdentifier,
+				   @Param("cutoff") LocalDateTime cutoff);
 }

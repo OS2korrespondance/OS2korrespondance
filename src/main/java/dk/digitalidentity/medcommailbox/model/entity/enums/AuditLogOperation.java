@@ -18,6 +18,7 @@ public enum AuditLogOperation {
 	RECIPIENT_CREATED("Modtager oprettet"),
 	RECIPIENT_DELETED("Modtager slettet"),
 	RECIPIENT_CHANGE_NAME("Modtager opdateret"),
+	SOR_IMPORT("Modtagerliste hentet fra SOR"),
 
 	CPR_LOOKUP("CPR opslået"),
 

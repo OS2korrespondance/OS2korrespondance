@@ -5,10 +5,13 @@
     <nav class="navbar navbar-expand-lg navbar-static-top f-flex"
          role="navigation">
         <a sec:authorize="!isAuthenticated()" th:href="@{/}" class="navbar-brand mr-auto" style="background: white; padding-bottom: 0px; padding-top: 0px;">
-			<img class="img-fluid" src="/img/logo.png" style="display: inline; max-width: 30vw; max-height: 70px;">
+            <img class="img-fluid" src="/img/logo.png" style="display: inline; max-width: 30vw; max-height: 70px;">
         </a>
-        <a sec:authorize="isAuthenticated()" th:href="@{/mailbox/INBOX}" class="navbar-brand mr-auto" style="background: white; padding-bottom: 0px; padding-top: 0px;">
-			<img class="img-fluid" src="/img/logo.png" style="display: inline; max-width: 30vw; max-height: 70px;">
+        <a sec:authorize="isAuthenticated()" th:unless="${sendOnlyUser}" th:href="@{/mailbox/INBOX}" class="navbar-brand mr-auto" style="background: white; padding-bottom: 0px; padding-top: 0px;">
+            <img class="img-fluid" src="/img/logo.png" style="display: inline; max-width: 30vw; max-height: 70px;">
+        </a>
+        <a sec:authorize="isAuthenticated()" th:if="${sendOnlyUser}" th:href="@{/mail/new}" class="navbar-brand mr-auto" style="background: white; padding-bottom: 0px; padding-top: 0px;">
+            <img class="img-fluid" src="/img/logo.png" style="display: inline; max-width: 30vw; max-height: 70px;">
         </a>
 
         <button class="navbar-toggler" type="button" data-toggle="collapse"
@@ -17,11 +20,11 @@
             <i class="fa fa-reorder"></i>
         </button>
 
-		<div class="navbar-collapse collapse" id="navbar">
-			<ul class="nav navbar-nav mr-auto">
-				<th:block sec:authorize="isAuthenticated()">
-					<!-- menu -->
-                    <li th:if="${not #maps.isEmpty(@mailService.constraints)}" class="dropdown show">
+        <div class="navbar-collapse collapse" id="navbar">
+            <ul class="nav navbar-nav mr-auto">
+                <th:block sec:authorize="isAuthenticated()">
+                    <!-- menu -->
+                    <li th:if="${sendOnlyUser != true and not #maps.isEmpty(@mailService.constraints)}" class="dropdown show">
                         <a data-toggle="dropdown" href="#" aria-expanded="true"> <i class="fa fa-inbox"></i> Indbakke <span th:if="${@mailService.totalUnread > 0}" th:text="${@mailService.totalUnread}" class="label label-primary"></span></a>
                         <ul class="dropdown-menu">
                             <li th:each="entry : ${@mailService.getConstraints()}" th:class="${#ctx.session.selectedInbox != null && #ctx.session.selectedInbox == entry.key ? 'active' : ''}">
@@ -32,17 +35,22 @@
                             </li>
                         </ul>
                     </li>
-					<li th:class="${page != null && #strings.startsWith(page, 'medcomlogs')} ? 'active' : ''">
-	                	<a th:href="@{/logs}">
-	                    	MedcomLog
-	                    </a>
-	                </li>
+                    <li th:if="${sendOnlyUser}">
+                        <a th:href="@{/mail/new}">
+                            <i class="fa fa-pencil"></i> Ny besked
+                        </a>
+                    </li>
+                    <li th:unless="${sendOnlyUser}" th:class="${page != null && #strings.startsWith(page, 'medcomlogs')} ? 'active' : ''">
+                        <a th:href="@{/logs}">
+                            Beskedlog
+                        </a>
+                    </li>
                     <li sec:authorize="hasRole('ROLE_ADMIN')" th:class="${page != null && #strings.startsWith(page, 'logs')} ? 'active' : ''">
                         <a th:href="@{/auditlog}">
                             Log
                         </a>
                     </li>
-                    <li th:class="${page != null && #strings.startsWith(page, 'autoreply')} ? 'active' : ''">
+                    <li th:unless="${sendOnlyUser}" th:class="${page != null && #strings.startsWith(page, 'autoreply')} ? 'active' : ''">
                         <a th:href="@{/mailbox/autoreply}">
                             Automatisk svar
                         </a>
@@ -50,6 +58,11 @@
                     <li sec:authorize="hasRole('ROLE_ADMIN')" th:class="${page != null && #strings.startsWith(page, 'recipients')} ? 'active' : ''">
                         <a th:href="@{/admin/recipients}">
                             Modtagere
+                        </a>
+                    </li>
+                    <li sec:authorize="hasRole('ROLE_ADMIN')" class="d-lg-none" th:unless="${@medcomMailboxConfiguration.versionConfiguration.latest}">
+                        <a th:href="@{/version}" class="text-warning">
+                            <i class="fa fa-warning"></i> Ny version
                         </a>
                     </li>
                     <li sec:authorize="hasRole('ROLE_ADMIN')" th:class="'d-sm-block d-md-block d-lg-none ' + ${page != null && #strings.startsWith(page, 'settings') ? 'active' : ''}">
@@ -63,14 +76,19 @@
                         </a>
                     </li>
                     <li class="d-lg-none">
-                         <a onclick="document.forms['logoutForm'].submit()" type="submit">
+                        <a onclick="document.forms['logoutForm'].submit()" type="submit">
                             <i class="fa fa-sign-out"></i> &nbsp; Log ud
                         </a>
                     </li>
-				</th:block>
-			</ul>
+                </th:block>
+            </ul>
 
             <ul sec:authorize="isAuthenticated() && hasRole('ROLE_ADMIN')" class="d-none d-lg-inline nav navbar-top-links navbar-right">
+                <li th:unless="${@medcomMailboxConfiguration.versionConfiguration.latest}">
+                    <a th:href="@{/version}" class="text-warning" title="Der findes en nyere version af OS2korrespondance">
+                        <i class="fa fa-warning"></i>
+                    </a>
+                </li>
                 <li th:class="${page != null && #strings.startsWith(page, 'settings')} ? 'active' : ''">
                     <a th:href="@{/admin/settings}">
                         <i class="fa fa-cog"></i> Indstillinger

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity4">
+<head th:replace="~{fragments/header :: header}" />
+<body class="top-navigation">
+<div id="wrapper">
+    <div id="page-wrapper" class="gray-bg">
+        <div th:replace="~{fragments/topbar :: topbar(page=version)}" />
+
+        <div class="wrapper wrapper-content">
+            <div class="row">
+                <div class="col-lg-1"></div>
+                <div class="col-lg-10">
+                    <div class="ibox">
+                        <div class="ibox-title">
+                            <h5>Version</h5>
+                        </div>
+                        <div class="ibox-content" th:with="versionConfig=${@medcomMailboxConfiguration.versionConfiguration}">
+                            <p th:if="${versionConfig.latest}">
+                                I anvender version <b th:text="${versionConfig.version}"></b>, som er den nyeste udgave af OS2korrespondance.
+                            </p>
+                            <th:block th:unless="${versionConfig.latest}">
+                                <p>
+                                    I anvender version <b th:text="${versionConfig.version}"></b> af OS2korrespondance,
+                                    og den nyeste udgave er <b th:text="${versionConfig.latestVersion}"></b>.
+                                </p>
+                                <p>
+                                    I kan med fordel få opdateret til den nyeste udgave ved at kontakte
+                                    <a href="mailto:kontakt@digital-identity.dk">Digital Identity</a>.
+                                </p>
+                            </th:block>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/footer :: scripts}" />
+</body>
+</html>

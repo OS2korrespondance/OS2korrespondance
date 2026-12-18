@@ -4,3 +4,9 @@
 ## [Version 1.1.0] - 2024-05-15
 - Added archive folder
 
+## [Version 1.2.1] - 2026-10-19
+- Report the actual cause when the file list cannot be fetched
+
+## [Version 1.2.2] - 2026-11-16
+- Roll the log file daily and keep the last 31 files. The file name now carries the date; the old log file is not removed and can be deleted by hand
+- Installer keeps an existing appsettings.json, also across uninstall. Upgrading from 1.1.0: add FileUpload.MonitorApiUrl and FileUpload.MonitorApiKey by hand

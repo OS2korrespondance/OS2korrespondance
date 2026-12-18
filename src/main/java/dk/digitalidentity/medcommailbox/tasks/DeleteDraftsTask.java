@@ -20,7 +20,7 @@ public class DeleteDraftsTask {
 	@Autowired
 	private MailService mailService;
 	
-	@Scheduled(cron = "0 0 2 * * ?") //everyday at 2am
+	@Scheduled(cron = "0 0 4 * * ?") // kl. 4, ikke 2: kl. 2 findes ikke på dagen hvor sommertiden starter
 //	@Scheduled(fixedDelay = 15 * 1000) //every 15 seconds
 	public void deleteDrafts() {
 		if (!config.isSchedulingEnabled()) {

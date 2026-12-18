@@ -6,14 +6,19 @@ import dk.digitalidentity.medcommailbox.model.entity.Inbox;
 import dk.digitalidentity.medcommailbox.model.entity.InboxFolder;
 import dk.digitalidentity.medcommailbox.model.entity.Mail;
 import dk.digitalidentity.medcommailbox.model.entity.Recipient;
+import dk.digitalidentity.medcommailbox.model.entity.UserProfile;
+import dk.digitalidentity.medcommailbox.model.entity.enums.CareCommunicationCategory;
 import dk.digitalidentity.medcommailbox.model.entity.enums.Folder;
+import dk.digitalidentity.medcommailbox.model.entity.enums.PractitionerRoleCode;
 import dk.digitalidentity.medcommailbox.model.entity.enums.Status;
+import dk.digitalidentity.medcommailbox.security.RequireSendAccess;
 import dk.digitalidentity.medcommailbox.security.RequireUserAccess;
 import dk.digitalidentity.medcommailbox.security.SecurityUtil;
 import dk.digitalidentity.medcommailbox.service.InboxFolderService;
 import dk.digitalidentity.medcommailbox.service.InboxSubscriberService;
 import dk.digitalidentity.medcommailbox.service.MailService;
-import dk.digitalidentity.medcommailbox.service.MedcomLogService;
+import dk.digitalidentity.medcommailbox.service.MailThreadService;
+import dk.digitalidentity.medcommailbox.service.MailViewService;
 import dk.digitalidentity.medcommailbox.service.MessageTemplateService;
 import dk.digitalidentity.medcommailbox.service.RecipientService;
 import dk.digitalidentity.medcommailbox.service.S3Service;
@@ -41,6 +46,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -58,13 +64,16 @@ public class MailController {
 	private MailService mailService;
 
 	@Autowired
+	private MailThreadService mailThreadService;
+
+	@Autowired
+	private MailViewService mailViewService;
+
+	@Autowired
 	private RecipientService recipientService;
 
 	@Autowired
 	private MedcomMailboxConfiguration configuration;
-
-	@Autowired
-	private MedcomLogService medcomLogService;
 
 	@Autowired
 	private InboxFolderService inboxFolderService;
@@ -140,17 +149,11 @@ public class MailController {
 		}
 
 		model.addAttribute("inboxUnreadCount", mailService.getUnreadForRootFolder(Folder.INBOX, constraints));
-		model.addAttribute("mail", mail);
-		model.addAttribute("content", mail.getContent().replace("\n", "<br/>"));
+		model.addAllAttributes(mailViewService.attributes(mail));
 		model.addAttribute("daysBeforeDeletion", configuration.getDaysBeforeDeletion());
-		model.addAttribute("log", medcomLogService.getByEnvelopeIdentifierAndLetterIdentifier(mail.getEnvelopeIdentifier(), mail.getLetterIdentifier()).orElse(null));
-		if (mail.getBinaryMessage() != null) {
-			model.addAttribute("binlog", medcomLogService.getByEnvelopeIdentifierAndLetterIdentifier(mail.getBinaryMessage().getEnvelopeIdentifier(),
-					mail.getBinaryMessage().getLetterIdentifier()).orElse(null)
-			);
-		}
 		model.addAttribute("inboxFolders", inboxFolderService.findAll());
 		model.addAttribute("inboxFolderId", mail.getInboxFolder() == null ? FOLDER_INBOX_ID : mail.getInboxFolder().getId());
+		model.addAttribute("fhirEnabled", configuration.isFhirEnabled());
 
 		return "view_mail";
 	}
@@ -164,12 +167,24 @@ public class MailController {
 			return "redirect:/mailbox/INBOX";
 		}
 
+		if (configuration.isFhirEnabled() && !mail.isFhirMessage()) {
+			return "redirect:/mail/" + id;
+		}
+
 		List<Sender> senders = configuration.getSenders();
 		if (!constraints.isEmpty()) {
-			senders = senders.stream().filter(s -> constraints.contains(s.getIdentifier())).collect(Collectors.toList());
+			senders = senders.stream().filter(s -> constraints.contains(s.getEanIdentifier())).collect(Collectors.toList());
 		}
 
 		Mail newMail = createDraftMail(mail);
+		if (newMail.getRecipient() == null) {
+			log.warn("Cannot reply to mail {}: originalFolder={}, recipient={}, sender={}", id,
+					mail.getOriginalFolder(),
+					mail.getRecipient() != null ? mail.getRecipient().getEanIdentifier() : null,
+					mail.getSender() != null ? mail.getSender().getEanIdentifier() : null);
+			return "redirect:/mail/" + id;
+		}
+		userSession.registerDraft(newMail.getId());
 
 		record MessageTemplateNameOnlyDTO(long id, String name) {
 		}
@@ -185,11 +200,16 @@ public class MailController {
 		model.addAttribute("patient", newMail.getPatient());
 		model.addAttribute("subject", mail.getSubject());
 		model.addAttribute("to", newMail.getRecipient().getShortOrganisationName());
+		model.addAttribute("recipientBlocksAttachments", newMail.getRecipient().attachmentsBlocked());
+		model.addAttribute("specificSender", newMail.getSpecificSender());
+		model.addAttribute("specificRecipient", newMail.getSpecificRecipient());
 
 		model.addAttribute("senders", senders);
 
 		String emailSignature = userProfileService.getSignature(securityUtil.getUserId());
 		model.addAttribute("emailSignature", emailSignature);
+
+		addFhirModelAttributes(model, securityUtil.getUserId(), mail.getCategory());
 
 		return "compose_mail/compose_mail";
 	}
@@ -203,20 +223,32 @@ public class MailController {
 			return "redirect:/mailbox/INBOX";
 		}
 
-		final List<Sender> senders = configuration.getSenders().stream()
-				.filter(s -> constraints.contains(s.getIdentifier()))
-				.toList();
+		if (configuration.isFhirEnabled() && !mail.isFhirMessage()) {
+			return "redirect:/mail/" + id;
+		}
 
-		final List<Recipient> allRecipients = recipientService.getAll();
+		final List<Sender> senders = configuration.getSenders().stream()
+				.filter(s -> constraints.contains(s.getEanIdentifier()))
+				.toList();
 
 		//Set fields specific for a forwarded mail
 
 		Mail newMail = new Mail();
 		newMail.setDraft(true);
-		newMail.setContent(buildForwardingHeader(mail.getReceived(), mail.getSender(), mail.getContent()));
+		if (configuration.isFhirEnabled()) {
+			// FHIR forward: history lives in payloads, content starts empty
+			newMail.setContent("");
+			// Hele tråden videresendes altid, uanset hvilken besked i den man står på (Send 3.3.8.2).
+			newMail.setForwardedFrom(mailThreadService.newestInThread(mail));
+			// The subject becomes the CareCommunication's topic, which belongs to the thread. Marking
+			// it "fw:" would rename the thread for everyone in it, and once per hop at that.
+			newMail.setSubject(mail.getSubject());
+		} else {
+			newMail.setContent(buildForwardingHeader(mail.getReceived(), mail.getSender(), mail.getContent()));
+			newMail.setSubject("fw: " + mail.getSubject());
+		}
 		newMail.setFolder(Folder.SENT);
 		newMail.setOriginalFolder(Folder.SENT);
-		newMail.setSubject("fw: " + mail.getSubject());
 		newMail.setRead(true);
 		newMail.setSender(mail.getRecipient());
 		newMail.setStatus(Status.WAITING);
@@ -226,6 +258,7 @@ public class MailController {
 		newMail.setAssociatedIdentifier(mail.getAssociatedIdentifier());
 
 		mailService.save(newMail);
+		userSession.registerDraft(newMail.getId());
 
 		//Find content templates
 		record MessageTemplateNameOnlyDTO(long id, String name) {
@@ -239,17 +272,24 @@ public class MailController {
 		model.addAttribute("negativeReceiptCount", mailService.getCountByFolderAndReceivedNegativeReceiptAndReadFalse(Folder.SENT, constraints));
 		model.addAttribute("id", newMail.getId());
 		model.addAttribute("answer", false);
+		model.addAttribute("forward", true);
 		model.addAttribute("patient", newMail.getPatient());
 		model.addAttribute("subject", newMail.getSubject());
-		model.addAttribute("recipients", allRecipients);
 		model.addAttribute("selectedSender", nullSafe(() -> senders.stream().filter(s -> userSession.getLandingInfo().getSenderEan().equals(s.getEanIdentifier())).findFirst().orElse(null), null));
 		model.addAttribute("senders", senders);
 		model.addAttribute("content", newMail.getContent());
 		model.addAttribute("patientName", mail.getPatient().getName());
 		model.addAttribute("patientCpr", mail.getPatient().getCpr());
+		if (configuration.isFhirEnabled()) {
+			// Afsnittene følger med beskeden uden at stå i tekstfeltet, så de vises for sig.
+			model.addAttribute("forwardedSegments", mailThreadService.ownSegments(newMail.getForwardedFrom()));
+			model.addAttribute("forwardHasFiles", mailThreadService.carriesFiles(newMail.getForwardedFrom()));
+		}
 
 		String emailSignature = userProfileService.getSignature(securityUtil.getUserId());
 		model.addAttribute("emailSignature", emailSignature);
+
+		addFhirModelAttributes(model, securityUtil.getUserId(), mail.getCategory());
 
 		return "compose_mail/compose_mail";
 	}
@@ -257,6 +297,7 @@ public class MailController {
 	public record MessageTemplateNameOnlyDTO(long id, String name) {
 	}
 
+	@RequireSendAccess
 	@GetMapping("/mail/new")
 	public String newMail(Model model, HttpSession httpSession) throws IOException {
 		Set<String> constraints = SecurityUtil.getLocationNumberConstraint(configuration.getLocationNumberConstraintName(), configuration);
@@ -271,12 +312,11 @@ public class MailController {
 
 		newMail.setStatus(Status.WAITING);
 		newMail = mailService.save(newMail);
+		userSession.registerDraft(newMail.getId());
 
 		final List<Sender> senders = configuration.getSenders().stream()
-				.filter(s -> constraints.contains(s.getIdentifier()))
+				.filter(s -> constraints.contains(s.getEanIdentifier()))
 				.toList();
-
-		final List<Recipient> allRecipients = recipientService.getAll();
 
 		record MessageTemplateNameOnlyDTO(long id, String name) {
 		}
@@ -324,8 +364,15 @@ public class MailController {
 		model.addAttribute("negativeReceiptCount", mailService.getCountByFolderAndReceivedNegativeReceiptAndReadFalse(Folder.SENT, constraints));
 		model.addAttribute("id", newMail.getId());
 		model.addAttribute("answer", false);
-		model.addAttribute("recipients", allRecipients);
-		model.addAttribute("selectedRecipient", nullSafe(() -> allRecipients.stream().filter(r -> userSession.getLandingInfo().getReceiverEan().equals(r.getEanIdentifier())).findFirst().orElse(null), null));
+		String landingRecipientEan = nullSafe(() -> userSession.getLandingInfo().getReceiverEan(), null);
+		Recipient landingRecipient = recipientService.findByEanIdentifier(landingRecipientEan).filter(Recipient::isActive).orElse(null);
+		if (landingRecipient == null && landingRecipientEan != null && !landingRecipientEan.isBlank()) {
+			model.addAttribute("recipientHint", "Modtageren " + landingRecipientEan + " kan ikke modtage korrespondance");
+		} else if (landingRecipient != null && landingRecipient.attachmentsBlocked() && model.containsAttribute("preloadedFiles")) {
+			model.addAttribute("recipientHint", landingRecipient.getFullOrganisationName() + " kan ikke modtage bilag");
+			landingRecipient = null;
+		}
+		model.addAttribute("selectedRecipient", landingRecipient);
 		model.addAttribute("senders", senders);
 		model.addAttribute("selectedSender", selectedInbox != null
 				? senders.stream().filter(s -> selectedInbox.equals(s.getIdentifier())).findFirst().orElse(null)
@@ -342,6 +389,8 @@ public class MailController {
 		String emailSignature = userProfileService.getSignature(securityUtil.getUserId());
 		model.addAttribute("emailSignature", emailSignature);
 
+		addFhirModelAttributes(model, securityUtil.getUserId());
+
 		return "compose_mail/compose_mail";
 	}
 
@@ -351,14 +400,27 @@ public class MailController {
 		newMail.setContent("");
 		newMail.setFolder(Folder.SENT);
 		newMail.setOriginalFolder(Folder.SENT);
-		newMail.setRecipient(mail.getSender());
+		// Svarer man på sin egen afsendte besked, går svaret til den man skrev til — ikke til
+		// afsenderfeltet, som kun er udfyldt på beskeder vi har modtaget.
+		newMail.setRecipient(mail.getOriginalFolder() == Folder.SENT ? mail.getRecipient() : mail.getSender());
 		newMail.setSubject(mail.getSubject());
 		newMail.setRead(true);
 		//TODO sæt rigtig status, når vi ved hvad der skal bruges
 		newMail.setStatus(Status.WAITING);
-		newMail.setAnswerTo(mail);
+		// Svaret skal bære hele trådens historik med, så det peger på trådens nyeste besked —
+		// ellers taber et svar afsendt fra en ældre besked de afsnit der er kommet siden.
+		newMail.setAnswerTo(mailThreadService.newestInThread(mail));
+		// Samme valg som mapperen træffer ud fra den besked der svares på.
+		Mail previous = newMail.getAnswerTo();
+		newMail.setSpecificRecipient(previous.getOriginalFolder() == Folder.SENT
+				? previous.getSpecificRecipient()
+				: previous.getSpecificSender());
+		newMail.setSpecificSender(previous.getOriginalFolder() == Folder.SENT
+				? previous.getSpecificSender()
+				: previous.getSpecificRecipient());
 		newMail.setPatient(mail.getPatient());
 		newMail.setAssociatedIdentifier(mail.getAssociatedIdentifier());
+		newMail.setConversationId(mail.getConversationId());
 		return mailService.save(newMail);
 	}
 
@@ -429,6 +491,26 @@ public class MailController {
 		model.addAttribute("inboxes", inboxes);
 		model.addAttribute("autoReplyUrl", "/rest/mail/settings/setAutoReply");
 		return "mailbox/autoreply";
+	}
+
+	private void addFhirModelAttributes(Model model, String userId) {
+		addFhirModelAttributes(model, userId, null);
+	}
+
+	/** @param selectedCategory trådens kategori, så et svar eller en videresendelse arver den. */
+	private void addFhirModelAttributes(Model model, String userId, CareCommunicationCategory selectedCategory) {
+		model.addAttribute("fhirEnabled", configuration.isFhirEnabled());
+		if (configuration.isFhirEnabled()) {
+			model.addAttribute("categories", CareCommunicationCategory.values());
+			model.addAttribute("selectedCategory", selectedCategory);
+			model.addAttribute("practitionerRoles", PractitionerRoleCode.selectable());
+
+			Optional<UserProfile> profile = userProfileService.getByUserId(userId);
+			model.addAttribute("profileAuthorName", profile.map(UserProfile::getAuthorName).orElse(""));
+			model.addAttribute("profileAuthorRole", profile.map(UserProfile::getAuthorRole).orElse(null));
+			model.addAttribute("profileAuthorRoleText", profile.map(UserProfile::getAuthorRoleText).orElse(""));
+			model.addAttribute("profileAuthorPhone", profile.map(UserProfile::getAuthorPhone).orElse(""));
+		}
 	}
 
 }

@@ -23,20 +23,59 @@
                                           th:text="${signature}"
                                           placeholder="F.eks.&#10;Med venlig hilsen&#10;Jens Jensen&#10;Psykolog, PPR&#10;Tlf: 12 34 56 78"></textarea>
                             </div>
+                        </div>
+                    </div>
 
-                            <div class="d-flex justify-content-end">
-                                <button type="button" id="saveSignatureBtn" class="btn btn-primary">
-                                    <i class="fa fa-save"></i> Gem signatur
-                                </button>
+                    <div class="ibox" th:if="${fhirEnabled}">
+                        <div class="ibox-title">
+                            <h5>FHIR forfatteroplysninger</h5>
+                        </div>
+                        <div class="ibox-content">
+                            <p class="text-muted">Disse oplysninger bruges automatisk som afsenderoplysninger i FHIR CareCommunication-beskeder.</p>
+
+                            <div class="form-group">
+                                <label for="authorNameInput">Navn</label>
+                                <input type="text" id="authorNameInput" class="form-control"
+                                       th:value="${authorName}" placeholder="F.eks. Anna Larsen">
                             </div>
 
-                            <div id="saveSuccess" class="alert alert-success" style="display: none; margin-top: 15px;">
-                                Signaturen er gemt.
+                            <div class="form-group">
+                                <label for="authorRoleSelect">Rolle</label>
+                                <select id="authorRoleSelect" class="form-control">
+                                    <option value="">Vælg rolle...</option>
+                                    <option th:each="role : ${practitionerRoles}"
+                                            th:value="${role.name()}"
+                                            th:text="${role.displayName}"
+                                            th:selected="${role == authorRole}"></option>
+                                    <option value="__FREE_TEXT__" th:selected="${authorRole == null and authorRoleText != null and !authorRoleText.isEmpty()}">Anden (fritekst)</option>
+                                </select>
                             </div>
-                            <div id="saveError" class="alert alert-danger" style="display: none; margin-top: 15px;">
-                                Der opstod en fejl. Prøv venligst igen.
+
+                            <div class="form-group" id="authorRoleTextGroup" style="display: none;">
+                                <label for="authorRoleTextInput">Rolle (fritekst)</label>
+                                <input type="text" id="authorRoleTextInput" class="form-control"
+                                       th:value="${authorRoleText}" placeholder="F.eks. Sundhedskoordinator">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="authorPhoneInput">Telefonnummer</label>
+                                <input type="text" id="authorPhoneInput" class="form-control"
+                                       th:value="${authorPhone}" placeholder="F.eks. 12345678">
                             </div>
                         </div>
+                    </div>
+
+                    <div id="saveSuccess" class="alert alert-success" style="display: none;">
+                        Gemt.
+                    </div>
+                    <div id="saveError" class="alert alert-danger" style="display: none;">
+                        Der opstod en fejl. Prøv venligst igen.
+                    </div>
+
+                    <div class="d-flex justify-content-end">
+                        <button type="button" id="saveSignatureBtn" class="btn btn-primary">
+                            <i class="fa fa-save"></i> Gem profil
+                        </button>
                     </div>
                 </div>
             </div>
@@ -50,6 +89,7 @@
     /*<![CDATA[*/
     /*[+
         const token = $("meta[name='_csrf']").attr("content");
+        const fhirEnabled = [[${fhirEnabled}]];
     +]*/
     /*]]>*/
 </script>
@@ -60,17 +100,43 @@
         var successAlert = document.getElementById("saveSuccess");
         var errorAlert = document.getElementById("saveError");
 
+        // Show/hide free-text role field
+        var roleSelect = document.getElementById("authorRoleSelect");
+        if (roleSelect) {
+            var roleTextGroup = document.getElementById("authorRoleTextGroup");
+            function toggleRoleText() {
+                if (roleSelect.value === "__FREE_TEXT__") {
+                    roleTextGroup.style.display = "block";
+                } else {
+                    roleTextGroup.style.display = "none";
+                }
+            }
+            roleSelect.addEventListener("change", toggleRoleText);
+            toggleRoleText();
+        }
+
         saveBtn.addEventListener("click", function() {
             successAlert.style.display = "none";
             errorAlert.style.display = "none";
 
-            fetch("/rest/profile/signature", {
+            var body = { signature: signatureInput.value };
+
+            if (fhirEnabled) {
+                var selectedRole = document.getElementById("authorRoleSelect").value;
+                body.authorName = document.getElementById("authorNameInput").value;
+                body.authorRole = selectedRole !== "__FREE_TEXT__" ? selectedRole : "";
+                body.authorRoleText = selectedRole === "__FREE_TEXT__"
+                    ? document.getElementById("authorRoleTextInput").value : "";
+                body.authorPhone = document.getElementById("authorPhoneInput").value;
+            }
+
+            fetch("/rest/profile/save", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRF-TOKEN": token
                 },
-                body: JSON.stringify({ signature: signatureInput.value })
+                body: JSON.stringify(body)
             })
             .then(function(response) {
                 if (response.ok) {

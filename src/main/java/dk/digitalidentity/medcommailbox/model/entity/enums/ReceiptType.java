@@ -2,6 +2,7 @@ package dk.digitalidentity.medcommailbox.model.entity.enums;
 
 public enum ReceiptType {
 	NEGATIVE("Negativ"),
+	TRANSIENT("Midlertidig fejl"),
 	NEGATIVE_VANS("Negativ Vans"),
 	POSITIVE("Positiv");
 	

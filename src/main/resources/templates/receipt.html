@@ -45,6 +45,8 @@
                             </div>
 
                             <hr/>
+
+                            <a th:href="@{/mailbox/INBOX}" class="btn btn-primary m-t-md"><i class="fa fa-inbox"></i> Tilbage til indbakken</a>
                         </div>
                     </div>
                 </div>
@@ -52,5 +54,7 @@
         </div>
     </div>
 </div>
+
+<div th:replace="~{fragments/footer :: scripts}" />
 </body>
 </html>

@@ -8,7 +8,51 @@ function loadMonitoringConfig() {
         initMonitoringTables();
         initMonitoringListeners();
         initAlarmIntervalSelect();
+        initIChecks();
+        initQuietHoursSelects();
     });
+}
+
+function initQuietHoursSelects() {
+    var start = document.getElementById('quietStartSelect');
+    var end = document.getElementById('quietEndSelect');
+    if (!start || !end) return;
+
+    start.value = start.dataset.current || '';
+    end.value = end.dataset.current || '5';
+    end.disabled = start.value === '';
+    var savedStart = start.value;
+    var savedEnd = end.value;
+
+    function save() {
+        if (start.value !== '' && start.value === end.value) {
+            toastr.error("Start og slut kan ikke være samme time");
+            start.value = savedStart;
+            end.value = savedEnd;
+            return;
+        }
+        end.disabled = start.value === '';
+        savedStart = start.value;
+        savedEnd = end.value;
+        $.ajax({
+            url: "/rest/admin/monitoring/setQuietHours",
+            type: 'POST',
+            headers: { 'X-CSRF-TOKEN': token },
+            data: JSON.stringify(start.value === ''
+                ? { startHour: null, endHour: null }
+                : { startHour: parseInt(start.value, 10), endHour: parseInt(end.value, 10) }),
+            contentType: 'application/json',
+            success: function () {
+                toastr.success("Stilletid opdateret");
+            },
+            error: function () {
+                toastr.error("Fejl ved opdatering af stilletid");
+            }
+        });
+    }
+
+    start.addEventListener('change', save);
+    end.addEventListener('change', save);
 }
 
 function initMonitoringTables() {
@@ -86,6 +130,8 @@ function initMonitoringListeners() {
             }
         });
     }
+
+    initGrayReceiptAlarmListeners();
 }
 
 function initAlarmIntervalSelect() {
@@ -167,6 +213,47 @@ function removeMonitoringSubscriber(email, type) {
         },
         error: function () {
             toastr.error("Fejl ved fjernelse");
+        }
+    });
+}
+
+function initGrayReceiptAlarmListeners() {
+    $('#gray-receipt-alarm-toggle').on('ifChanged', function () {
+        if (this.checked) {
+            $('.gray-receipt-alarm-config').slideDown();
+        } else {
+            $('.gray-receipt-alarm-config').slideUp();
+            saveGrayReceiptAlarmConfig(false);
+        }
+    });
+
+    var btnSave = document.getElementById('btn-save-gray-receipt-alarm');
+    if (btnSave) {
+        btnSave.addEventListener('click', function () {
+            saveGrayReceiptAlarmConfig(true);
+        });
+    }
+}
+
+function saveGrayReceiptAlarmConfig(enabled) {
+    var days = parseInt(document.getElementById('gray-receipt-alarm-days').value, 10);
+
+    if (enabled && (!days || days < 1)) {
+        toastr.error("Angiv et gyldigt antal dage");
+        return;
+    }
+
+    $.ajax({
+        url: "/rest/admin/monitoring/setGrayReceiptAlarmConfig",
+        type: 'POST',
+        headers: { 'X-CSRF-TOKEN': token },
+        data: JSON.stringify({ enabled: enabled, days: days || 5 }),
+        contentType: 'application/json',
+        success: function () {
+            toastr.success("Indstilling gemt");
+        },
+        error: function () {
+            toastr.error("Fejl ved gemning");
         }
     });
 }

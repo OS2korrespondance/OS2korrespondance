@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static dk.digitalidentity.medcommailbox.event.Events.NOTIFICATION_QUEUE;
 
@@ -36,22 +37,33 @@ public class NotificationEventHandler implements SimpleMessageHandler {
 	public boolean handleMessage(QueueMessage message) {
 		log.info("Received notification event: {}", message.getBody());
 		final NotificationEvent event = JsonSimpleMessage.fromJson(message.getBody(), NotificationEvent.class);
-		final Set<InboxSubscriber> subscribers = subscriberService.findForEan(event.getInboxEan());
-		if (subscribers != null && !subscribers.isEmpty()) {
-			final String organisationName = config.getSenders().stream()
-					.filter(s -> s.getEanIdentifier().equals(event.getInboxEan()))
-					.map(Sender::getOrganisationName)
-					.findFirst().orElseThrow(() -> new RuntimeException("No organisation name found for inbox EAN " + event.getInboxEan()));
 
-			final String subject = event.getNegative()
-					? messageSource.getMessage("email.negative.title", null, Locale.ENGLISH)
-					:  messageSource.getMessage("email.title", null, Locale.ENGLISH);
-			final String emailMessage = event.getNegative()
-					? messageSource.getMessage("email.negative.body", new String[]{organisationName, config.getMunicipality()}, Locale.ENGLISH)
-			        : messageSource.getMessage("email.body", new String[]{ organisationName, config.getMunicipality() }, Locale.ENGLISH);
-			for (InboxSubscriber subscriber : subscribers) {
-				emailService.sendMessage(subscriber.getEmail(), subject, emailMessage);
-			}
+		// Negative receipt notifications can be disabled entirely per inbox, regardless of subscriber preferences
+		if (event.getNegative() && !subscriberService.isNegativeReceiptNotificationEnabled(event.getInboxEan())) {
+			return true;
+		}
+
+		final Set<InboxSubscriber> subscribers = subscriberService.findForEan(event.getInboxEan()).stream()
+				.filter(s -> event.getNegative() ? s.isNotifyNegativeReceipt() : s.isNotifyNewMessage())
+				.collect(Collectors.toSet());
+
+		if (subscribers.isEmpty()) {
+			return true;
+		}
+
+		final String organisationName = config.getSenders().stream()
+				.filter(s -> s.getEanIdentifier().equals(event.getInboxEan()))
+				.map(Sender::getOrganisationName)
+				.findFirst().orElseThrow(() -> new RuntimeException("No organisation name found for inbox EAN " + event.getInboxEan()));
+
+		final String subject = event.getNegative()
+				? messageSource.getMessage("email.negative.title", null, Locale.ENGLISH)
+				:  messageSource.getMessage("email.title", null, Locale.ENGLISH);
+		final String emailMessage = event.getNegative()
+				? messageSource.getMessage("email.negative.body", new String[]{organisationName, config.getMunicipality()}, Locale.ENGLISH)
+				: messageSource.getMessage("email.body", new String[]{ organisationName, config.getMunicipality() }, Locale.ENGLISH);
+		for (InboxSubscriber subscriber : subscribers) {
+			emailService.sendMessage(subscriber.getEmail(), subject, emailMessage);
 		}
 		return true;
 	}

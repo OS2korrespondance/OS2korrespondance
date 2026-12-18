@@ -5,7 +5,6 @@
 	<div id="wrapper">
 	    <div id="page-wrapper" class="gray-bg">
 			<div th:replace="~{fragments/topbar :: topbar(page=recipients)}"></div>
-
 	        <div class="wrapper wrapper-content">
 		        <div class="row">
 		            <div class="col-lg-1">
@@ -15,37 +14,26 @@
 							<div class="ibox-title">
 								<h5><em class="fa fa-users"></em> &nbsp; Modtagere</h5>
 							</div>
-
 							<div class="ibox-content">
+								<p class="text-muted">
+									Modtagerlisten hentes fra Sundhedsvæsenets Organisationsregister (SOR) hver uge og kan ikke rettes her.
+									<span th:if="${lastImport != null}" th:text="'Seneste import: ' + ${#temporals.format(lastImport, 'dd/MM/yyyy HH:mm')} + '.'"></span>
+									<span th:if="${lastImport == null}">Der er endnu ikke hentet en modtagerliste.</span>
+								</p>
 								<table id="recipients" class="table table-hover col-lg-12">
 			                		<thead>
 										<tr>
-											<th hidden>Modtager skjult</th>
-											<th class="col-lg-2">Kort Navn</th>
-											<th class="col-lg-4">Modtager</th>
-											<th class="col-lg-2">EAN-nummer</th>
-											<th class="col-lg-3">Identifikation</th>
-											<th class="col-lg-1">Handlinger</th>
+											<th>Modtager</th>
+											<th>Type</th>
+											<th>Adresse</th>
+											<th>Lokationsnr.</th>
+											<th>SOR-kode</th>
+											<th>Bilag</th>
+											<th>Aktiv</th>
 										</tr>
 									</thead>
-					                <tbody>
-						                <tr class="recipientRow" th:each="recipient: ${recipients}">
-											<td th:text="${recipient.fullOrganisationName}" hidden></td>
-                                            <td th:attr="data-order=${recipient.shortOrganisationName}">
-                                                <input class="editShortName form-control" maxlength="35" th:value="${recipient.shortOrganisationName}" th:attr="data-ean=${recipient.eanIdentifier}">
-                                            </td>
-                                            <td th:attr="data-order=${recipient.fullOrganisationName}">
-                                                <input class="editFullName form-control" th:value="${recipient.fullOrganisationName}">
-                                            </td>
-						                    <td class="eanIdentifier" th:text="${recipient.eanIdentifier}"></td>
-						                    <td th:text="${recipient.identifierCode} + ': ' + ${recipient.identifier}"></td>
-											<td><a th:attr="data-ean=${recipient.eanIdentifier}, data-name=${recipient.fullOrganisationName}" onclick="recipientsService.handleDelete(this)"><em class="fa fa-trash" style="color: black;"></em></a></td>
-						                </tr>
-					                </tbody>
+					                <tbody></tbody>
 			                	</table>
-								<div class="w-100" style="height: 35px">
-									<button id="addRecipientBtn" type="submit" class="btn btn-w-m btn-primary float-right" onclick="modalService.open()">Tilføj modtager</button>
-								</div>
 							</div>
 						</div>
 		            </div>
@@ -54,274 +42,67 @@
 	    </div>
 	</div>
 
-	<div class="modal inmodal" id="addRecipientModal" tabindex="-1" role="dialog"  aria-hidden="true">
-		<div class="modal-dialog modal-lg">
-			<div class="modal-content animated fadeIn">
-				<form id="addRecipientForm" onsubmit="modalService.create(); return false;">
-					<div class="modal-header">
-						<h4 class="modal-title">Tilføj modtager</h4>
-					</div>
-
-					<div class="modal-body">
-						<div class="form-group row mt-3">
-							<label for="identifikationType" class="col-lg-4 col-form-label">Identifikationsnummer type</label>
-							<div class="col-lg-8">
-								<select id="identifikationType" class="form-control">
-									<option th:value="${identifierType.name()}" th:text="${#strings.capitalize(identifierType.name())}"
-											th:selected="${identifierType.name() == 'lokationsnummer'}"
-											th:each="identifierType : ${T(dk.digitalidentity.medcommailbox.model.entity.enums.IdentifierCode).values()}"></option>
-								</select>
-							</div>
-						</div>
-						<div>
-							<div class="form-group row mt-3">
-								<label for="identifikation" class="col-lg-4 col-form-label">Identifikationsnummer</label>
-								<div class="col-lg-8">
-									<input id="identifikation" type="text" class="form-control" placeholder="" disabled>
-								</div>
-							</div>
-						</div>
-						<div>
-							<div class="form-group row mt-3">
-								<label for="ean" class="col-lg-4 col-form-label">Lokationsnummer</label>
-								<div class="col-lg-8">
-									<input id="ean" type="number" class="form-control" placeholder="" required>
-								</div>
-							</div>
-							<div class="form-group row mt-3">
-								<label for="fullName" class="col-lg-4 col-form-label">Afdelingsnavn</label>
-								<div class="col-lg-8">
-									<input id="fullName" type="text" class="form-control" required>
-								</div>
-							</div>
-							<div class="form-group row mt-3">
-								<label for="shortName" class="col-lg-4 col-form-label">Kort Navn</label>
-								<div class="col-lg-8">
-									<input id="shortName" type="text" class="form-control" maxlength="35">
-								</div>
-							</div>
-						</div>
-					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-white" style="width: 80px;" onclick="modalService.cancel();">Annuller</button>
-						<button type="submit" class="btn btn-primary" style="width: 80px;">Opret</button>
-					</div>
-				</form>
-			</div>
-		</div>
-	</div>
-
 	<div th:replace="~{fragments/footer :: scripts(datatables = true)}"></div>
-	
+
 	<script th:inline="javascript">
 		/*<![CDATA[*/
 		/*[+
+			const token = $("meta[name='_csrf']").attr("content");
 		+]*/
-		
-		var token = $("meta[name='_csrf']").attr("content");
-		var recipientsService, modalService;
-		$(document).ready(function() {
-			recipientsService = new RecipientsService();
-			recipientsService.init();
-			modalService = new ModalService();
-			modalService.init();
-		});
-
-		function ModalService() {
-			this.init = function () {
-				$('#identifikationType').on('change', function() {
-					let identificationInput = $('#identifikation');
-					if (this.value === 'lokationsnummer') {
-						identificationInput.prop('required', false);
-						identificationInput.prop('disabled', true);
-					} else {
-						identificationInput.prop('required', true);
-						identificationInput.prop('disabled', false);
-					}
-				});
-			}
-
-			this.open = function() {
-				$('#addRecipientModal').modal("show");
-			}
-
-			this.cancel = function() {
-				$('#addRecipientModal').modal("hide");
-			}
-
-			this.create = function() {
-				let identifierCode = $('#identifikationType').val();
-				let identifier = $('#identifikation').val();
-				let ean = $('#ean').val();
-				if (identifierCode === 'lokationsnummer') {
-					identifier = ean;
-				}
-				const fullName = $('#fullName').val()
-				const shortName = $('#shortName').val()
-				const request = {
-					'identifierCode': identifierCode,
-					'identifier': identifier,
-					'ean': ean,
-					'fullName': fullName,
-					'shortName': shortName ? shortName : fullName.slice(0,35)
-				};
-				$.ajax({
-					url: "/rest/admin/recipients",
-					type: 'POST',
-					contentType: 'application/json',
-					headers: {
-						'X-CSRF-TOKEN': token
-					},
-					data: JSON.stringify(request),
-					success: function(data, textStatus, jQxhr) {
-						toastr.success("Modtager oprettet!");
-						location.reload();
-					},
-					error: function(jqXHR, textStatus, errorThrown) {
-						switch (jqXHR.status) {
-							case 400:
-								toastr.warning(jqXHR.responseText);
-								break;
-							default:
-								toastr.warning("Teknisk fejl: " + jqXHR.responseText);
-								break;
-						}
-					}
-				});
-			}
-		}
-		
-		function RecipientsService() {
-			
-			this.init = function() {
-				var recipients = $('#recipients').DataTable({
-					"pageLength" : 25,
-					"bLengthChange": false,
-					"responsive" : true,
-					"autoWidth": false,
-					"ordering": true,
-                    "columnDefs": [
-                        { "orderable": false, "targets": [0, 3, 4, 5] },
-                        { "orderDataType": "dom-data", "targets": [1, 2] }
-                    ],
-					"language" : {
-						"search" : "Søg",
-						"lengthMenu" : "_MENU_ modtagere per side",
-						"info" : "Viser _START_ til _END_ af _TOTAL_ modtagere",
-						"zeroRecords" : "Ingen data...",
-						"infoEmpty" : "",
-						"infoFiltered" : "(ud af _MAX_ modtagere)",
-						"paginate" : {
-							"previous" : "Forrige",
-							"next" : "Næste"
-						}
-					}
-				});
-
-				$('.editShortName').on('change', function (event) {
-					recipientsService.handleChange($(this));
-				});
-
-				$('.editFullName').on('change', function (event) {
-					recipientsService.handleChange($(this));
-				});
-
-				// assign listeners again on page change
-				$('#recipients').on('draw.dt', function () {
-					$('.editShortName').off('change');
-					$('.editShortName').on('change', function (event) {
-						recipientsService.handleChange($(this));
-					});
-
-					$('.editFullName').off('change');
-					$('.editFullName').on('change', function (event) {
-						recipientsService.handleChange($(this));
-					});
-				});
-			}
-
-			this.handleChange = function(inputElement) {
-				const parentRowElement = inputElement.closest(".recipientRow")[0]
-				const shortName = parentRowElement.querySelector(".editShortName").value
-				const fullName = parentRowElement.querySelector(".editFullName").value
-				const ean = parentRowElement.querySelector(".eanIdentifier").textContent
-				const dataObject = {
-					shortName : shortName,
-					fullName : fullName,
-					ean : ean
-				}
-
-				$.ajax({
-					url: "/rest/admin/recipients/" + ean + "/name",
-					type: 'POST',
-					headers: {
-						'X-CSRF-TOKEN': token
-					},
-					data: JSON.stringify(dataObject),
-					cache: false,
-					contentType: 'application/json',
-					processData: false,
-					success: function(data, textStatus, jQxhr) {
-						toastr.success("Gemt!");
-					},
-					error: function(jqXHR, textStatus, errorThrown) {
-						switch (jqXHR.status) {
-							case 400:
-								toastr.warning(jqXHR.responseText);
-								break;
-							default:
-								toastr.warning("Teknisk fejl: " + jqXHR.responseText);
-								break;
-						}
-					}
-				});
-			}
-
-			this.handleDelete = function (elem) {
-				const ean = elem.dataset.ean;
-				swal({
-					html: true,
-					title : 'Slet ' + elem.dataset.name,
-					text : `Er du sikker på du vil slette modtageren: ` + elem.dataset.name,
-					type : "warning",
-					showCancelButton : true,
-					confirmButtonColor : "#DD6B55",
-					confirmButtonText : 'Ja',
-					cancelButtonText : 'Nej',
-					closeOnConfirm : true,
-					closeOnCancel : true
-				},
-				function (isConfirm) {
-					if (isConfirm) {
-						$.ajax({
-							url: `/rest/admin/recipients/${ean}`,
-							type: 'DELETE',
-							headers: {
-								'X-CSRF-TOKEN': token
-							},
-							success: function(data, textStatus, jQxhr) {
-								toastr.success("Modtager slettet!");
-								location.reload();
-							},
-							error: function(jqXHR, textStatus, errorThrown) {
-								switch (jqXHR.status) {
-									case 400:
-										toastr.warning(jqXHR.responseText);
-										break;
-									default:
-										toastr.warning("Teknisk fejl: " + jqXHR.responseText);
-										break;
-								}
-							}
-						});
-					}
-				});
-			}
-		}
-
-        
-
 		/*]]>*/
+	</script>
+	<script>
+		function yesNo(value) {
+			return value ? 'Ja' : 'Nej';
+		}
+
+		$(document).ready(function() {
+			$('#recipients').DataTable({
+				"pageLength" : 25,
+				"bLengthChange": false,
+				"responsive" : true,
+				"autoWidth": false,
+				"ordering": true,
+				"order": [ [0, 'asc'] ],
+				"serverSide": true,
+				"ajax": {
+					"contentType": "application/json",
+					"url": "/rest/admin/recipients/list",
+					"type": "POST",
+					"headers": {
+						"X-CSRF-TOKEN": token
+					},
+					"data": function(d) {
+						return JSON.stringify(d);
+					}
+				},
+				"columns": [
+					{ "data": "fullOrganisationName" },
+					{ "data": "entityType" },
+					{ "data": "streetName", "orderable": false, "searchable": false,
+					  "render": function(data, type, row) {
+						  return $('<div>').text([row.streetName, [row.postcodeIdentifier, row.districtName].filter(Boolean).join(' ')]
+								  .filter(Boolean).join(', ')).html();
+					  } },
+					{ "data": "eanIdentifier" },
+					{ "data": "sorCode" },
+					{ "data": "canReceiveAttachments", "searchable": false, "render": yesNo },
+					{ "data": "active", "searchable": false, "render": yesNo }
+				],
+				"language" : {
+					"search" : "Søg",
+					"info" : "Viser _START_ til _END_ af _TOTAL_ modtagere",
+					"zeroRecords" : "Ingen data...",
+					"infoEmpty" : "",
+					"infoFiltered" : "(ud af _MAX_ modtagere)",
+					"processing" : "Henter...",
+					"paginate" : {
+						"previous" : "Forrige",
+						"next" : "Næste"
+					}
+				}
+			});
+		});
 	</script>
 </body>
 </html>

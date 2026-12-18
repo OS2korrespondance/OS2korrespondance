@@ -1,6 +1,10 @@
 package dk.digitalidentity.medcommailbox.controller.mvc;
 
 import java.io.StringWriter;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import dk.digitalidentity.medcommailbox.security.RequireUserAccess;
 import org.dom4j.DocumentHelper;
@@ -13,7 +17,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 import dk.digitalidentity.medcommailbox.model.entity.MedcomLog;
+import dk.digitalidentity.medcommailbox.model.entity.ReceivedReceipt;
+import dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType;
 import dk.digitalidentity.medcommailbox.service.MedcomLogService;
+import lombok.Value;
+import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -27,7 +35,13 @@ public class MedcomLogController {
 	@GetMapping("/logs")
 	public String getLogs(Model model) {
 		model.addAttribute("logsIncomming", logService.getByIncomming(true));
-		model.addAttribute("logsOutgoing", logService.getByIncomming(false));
+		Map<Long, List<ReceivedReceipt>> receipts = logService.getReceivedReceiptsByLogId();
+		// Én række pr. modtaget kvittering, så en ny ikke skjuler den forrige (Acknowledgement Receive 3.4.2).
+		model.addAttribute("rowsOutgoing", logService.getByIncomming(false).stream()
+				.flatMap(log -> receipts.containsKey(log.getId())
+						? receipts.get(log.getId()).stream().map(receipt -> ReceiptRow.of(log, receipt))
+						: Stream.of(ReceiptRow.of(log)))
+				.toList());
 		return "medcom_logs";
 	}
 
@@ -38,23 +52,50 @@ public class MedcomLogController {
 			return "redirect:/logs";
 		}
 
-		if (log.getMailXml() != null) {
+		List<ReceiptRow> receipts = logService.getReceivedReceipts(log).stream()
+				.map(receipt -> ReceiptRow.of(log, receipt))
+				.map(row -> row.withReceiptXml(row.getReceiptXml() != null ? prettyPrintXml(row.getReceiptXml()) : null))
+				.toList();
+		model.addAttribute("receipts", receipts);
+
+		if (log.getMailS3FileKey() != null) {
+			log.setMailXml("Beskeden er for stor til at vises her. Den ligger i S3 som " + log.getMailS3FileKey() + ".");
+		}
+		else if (log.getMailXml() != null) {
 			log.setMailXml(prettyPrintXml(log.getMailXml()));
 		}
 
-		if (log.getReceiptXml() != null) {
+		if (receipts.isEmpty() && log.getReceiptXml() != null) {
 			log.setReceiptXml(prettyPrintXml(log.getReceiptXml()));
 		}
 
-		if (log.getNegativeReceiptReason() != null) {
-			log.setNegativeReceiptReason(log.getNegativeReceiptReason().replace("\n", "<br/>"));
-		}
-		
 		model.addAttribute("log", log);
 		return "view_log";		
 	}
 	
+	@Value
+	@With
+	public static class ReceiptRow {
+		MedcomLog log;
+		LocalDateTime receiptTts;
+		ReceiptType receiptType;
+		String negativeReceiptReason;
+		String receiptXml;
+
+		static ReceiptRow of(MedcomLog log, ReceivedReceipt receipt) {
+			return new ReceiptRow(log, receipt.getReceivedTts(), receipt.getReceiptType(), receipt.getNegativeReceiptReason(), receipt.getReceiptXml());
+		}
+
+		/** Modtagne beskeder og afsendte uden kvittering. */
+		static ReceiptRow of(MedcomLog log) {
+			return new ReceiptRow(log, log.getReceiptTts(), log.getReceiptType(), log.getNegativeReceiptReason(), log.getReceiptXml());
+		}
+	}
+
 	private String prettyPrintXml(String xmlString) {
+		if (xmlString.stripLeading().startsWith("{")) {
+			return xmlString;
+		}
 	    try {
 	        OutputFormat format = OutputFormat.createPrettyPrint();
 	        format.setIndentSize(4);

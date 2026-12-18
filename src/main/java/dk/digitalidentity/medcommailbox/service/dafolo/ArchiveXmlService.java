@@ -58,9 +58,9 @@ public class ArchiveXmlService {
 	private Hoveddokument buildHoveddokument(Mail mail, String pdfFileName) {
 		Hoveddokument hoveddokument = new Hoveddokument();
 		hoveddokument.setFilNavn("./" + pdfFileName);
-		hoveddokument.setFilAlternativtNavn(mail.getSubject());
+		hoveddokument.setFilAlternativtNavn(archiveTitle(mail));
 		hoveddokument.setFilMediaType("application/pdf");
-		hoveddokument.setFilBeskrivelse(mail.getSubject());
+		hoveddokument.setFilBeskrivelse(archiveTitle(mail));
 
 		return hoveddokument;
 	}
@@ -142,6 +142,10 @@ public class ArchiveXmlService {
 	 * @param extension the file extension (without dot, lowercase)
 	 * @return media type string
 	 */
+	private static String archiveTitle(Mail mail) {
+		return StringUtils.hasText(mail.getSubject()) ? mail.getSubject() : "Besked uden emne";
+	}
+
 	private String mapExtensionToMediaType(String extension) {
 		return switch (extension) {
 			// Images

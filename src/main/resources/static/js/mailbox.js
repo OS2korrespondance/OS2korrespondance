@@ -83,11 +83,31 @@ function MailboxService() {
                 {
                     targets: [4],
                     data: 'patientCpr',
+                    // Kun nummeret holdes samlet; kvalifikatoren må gerne bryde, så kolonnen ikke skubber tabellen ud.
+                    render: (data, type, row, meta) => type === "display" ? (row.patientCprDisplay || '').replace(/(\S+)$/, '<span class="text-nowrap">$1</span>') : data,
                     className: 'mail-column',
                 },
                 {
                     targets: [5],
                     data: 'subject',
+                    render: (data, type, row, meta) => {
+                        if (type === "display" && row.categoryName) {
+                            data = `<strong>${row.categoryName}</strong>` + ((data || '').trim() ? ` · ${data}` : '');
+                        } else if (type === "display" && !(data || '').trim()) {
+                            data = 'Intet emne';
+                        }
+                        if (type !== "display" || row.folder !== "INBOX" || !row.messageKind) {
+                            return data;
+                        }
+                        const ikon = {
+                            NEW: ['fa-envelope-o', 'Ny besked'],
+                            REPLY: ['fa-reply', 'Svar'],
+                            FORWARD: ['fa-share', 'Videresendt'],
+                        }[row.messageKind];
+                        return ikon
+                            ? `<i class="fa ${ikon[0]} text-muted" data-toggle="tooltip" title="${ikon[1]}"></i>&nbsp; ${data}`
+                            : data;
+                    },
                     className: 'mail-column',
                 },
                 {
@@ -104,8 +124,9 @@ function MailboxService() {
                     data: 'received',
                     render: (data, type, row, meta) => {
                         const date = new Date(data)
+                        const to = n => String(n).padStart(2, '0')
                         return type === "display" || type === "filter" ?
-                        `${date.getDate()}/${date.getMonth()+1}/${date.getFullYear()} ${date.getHours()}:${date.getMinutes()}`
+                        `${to(date.getDate())}/${to(date.getMonth()+1)}/${date.getFullYear()} ${to(date.getHours())}:${to(date.getMinutes())}`
                         : data
                     },
                     className: 'mail-column',
