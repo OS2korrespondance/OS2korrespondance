@@ -1,7 +1,7 @@
 package dk.digitalidentity.medcommailbox.controller.mvc;
 
 import dk.digitalidentity.medcommailbox.model.entity.enums.EpisodeOfCareStatusCode;
-import dk.digitalidentity.medcommailbox.security.RequireUserAccess;
+import dk.digitalidentity.medcommailbox.security.RequireSendAccess;
 import dk.digitalidentity.medcommailbox.session.LandingInfo;
 import dk.digitalidentity.medcommailbox.session.UserSession;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +27,7 @@ public class LandingController {
     @Autowired
     private UserSession userSession;
 
-    @RequireUserAccess
+	@RequireSendAccess
     @GetMapping("/landing")
     public String landing(@RequestParam(value = "sender_ean", required = false) final String senderEan,
                           @RequestParam(value = "receiver_ean", required = false) final String receiverEan,

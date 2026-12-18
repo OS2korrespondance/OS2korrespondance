@@ -31,6 +31,10 @@ public class Patient {
 	
 	@Column
 	private boolean alternativeIdentifier;
+
+	/** De numre beskeden også bar; afsenderen kender måske patienten på et af dem. Fx "e-CPR 0703921VJ5". */
+	@Column
+	private String otherIdentifiers;
 	
 	@Enumerated(EnumType.STRING)
 	@Column

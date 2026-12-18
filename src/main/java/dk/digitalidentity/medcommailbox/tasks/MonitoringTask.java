@@ -28,4 +28,14 @@ public class MonitoringTask {
 
 		monitoringService.checkIsAlive();
 	}
+
+	@Scheduled(cron = "0 0 8 * * *") // once daily, gray receipt check doesn't need frequent polling
+	public void checkGrayReceipts() {
+		if (!config.isSchedulingEnabled()) {
+			log.debug("Scheduled jobs are disabled on this instance");
+			return;
+		}
+
+		monitoringService.checkGrayReceipts();
+	}
 }

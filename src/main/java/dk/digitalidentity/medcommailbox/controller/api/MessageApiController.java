@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,7 +33,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.Objects;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -47,6 +49,7 @@ import java.util.zip.ZipOutputStream;
 public class MessageApiController {
 
 	private final ApiMessageService apiMessageService;
+	private final TransactionTemplate transactionTemplate;
 
     @PostMapping(value = "attachments", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, produces = {MediaType.APPLICATION_JSON_VALUE})
     @ResponseStatus(HttpStatus.CREATED)
@@ -56,7 +59,7 @@ public class MessageApiController {
         Dette endpoint bruges til at uploade en enkelt fil og knytte den til en gruppe via en `groupId`.
         Gruppen identificeres af afsenderen og kan bruges til at knytte én eller flere filer
         til en efterfølgende besked. Når en besked senere sendes, angives samme `groupId` for at referere
-        til de vedhæftede filer.
+        til de vedhæftede filer. Uploades en fil med et navn, der allerede findes i gruppen, erstatter den nye fil den gamle.
         """
     )
     @ApiResponses(value = {
@@ -102,27 +105,17 @@ public class MessageApiController {
 		log.debug("Received attachment upload request for groupId {}", groupId);
 		String fileName = Arrays.stream(files).map(MultipartFile::getOriginalFilename).collect(Collectors.joining(","));
 		Long fileSize = Arrays.stream(files).map(MultipartFile::getSize).mapToLong(Long::longValue).sum();
-		ApiMessage apiMessage = apiMessageService.findByGroupId(groupId);
-		// Does not exist already, upload a brand new file after zipping
-		if (apiMessage == null) {
-			byte[] zipBytes = createZipFromFiles(files);
-			apiMessage = apiMessageService.createApiMessage(groupId, fileName, fileSize, zipBytes);
-		}
-		else {
-			// The existing zip file from S3
-			byte[] existing = apiMessageService.getExisting(groupId);
-
-			// Unzip existing files and merge with new files
-			byte[] mergedZipBytes = mergeZipFiles(existing, files);
-
-			// Update the API message with merged zip
-			apiMessage = apiMessageService.updateApiMessage(apiMessage, fileName, fileSize, mergedZipBytes);
-		}
-		// This is after we upload the created/edited version of the ApiMessage
-		if (apiMessage == null) {
-			log.warn("Unable to save file: {} with a size of {} bytes and a groupId of {}", fileName, fileSize, groupId);
-			throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Kunne ikke gemme filen. Prøv venligst igen.");
-		}
+		long id = apiMessageService.createGroupIfMissing(groupId);
+		transactionTemplate.executeWithoutResult(status -> {
+			ApiMessage apiMessage = apiMessageService.lockGroup(id);
+			// Oprydningen kan have slettet en udløbet gruppe siden den blev fundet
+			if (apiMessage == null) {
+				throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Kunne ikke gemme filen. Prøv venligst igen.");
+			}
+			// En nyoprettet gruppe har endnu intet filnavn og ingen zip i S3
+			byte[] zipBytes = zipWithExisting(!apiMessage.getFileName().isEmpty(), groupId, files);
+			apiMessageService.updateApiMessage(apiMessage, fileName, fileSize, zipBytes);
+		});
 
 		return AttachmentResponseEO.builder()
 				.attachementId(UUID.fromString(groupId))
@@ -139,56 +132,40 @@ public class MessageApiController {
 		}
 	}
 
-	private byte[] createZipFromFiles(MultipartFile[] files) {
-		ByteArrayOutputStream baos = new ByteArrayOutputStream();
-
-		try (ZipOutputStream zos = new ZipOutputStream(baos)) {
-			for (MultipartFile file : files) {
-				ZipEntry zipEntry = new ZipEntry(Objects.requireNonNull(file.getOriginalFilename()));
-				zos.putNextEntry(zipEntry);
-				zos.write(file.getBytes());
-				zos.closeEntry();
-			}
-		} catch (IOException e) {
-			log.error("Unable to zip files: {}", e.getMessage());
-			return null;
-		}
-
-		return baos.toByteArray();
-	}
-
-	private byte[] mergeZipFiles(byte[] existingZipBytes, MultipartFile[] newFiles) {
-		ByteArrayOutputStream baos = new ByteArrayOutputStream();
-
-		try (ZipOutputStream zos = new ZipOutputStream(baos);
-				ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(existingZipBytes))) {
-
-			// Copy existing entries from the zip
-			ZipEntry entry;
-			while ((entry = zis.getNextEntry()) != null) {
-				zos.putNextEntry(new ZipEntry(entry.getName()));
-				byte[] buffer = new byte[1024];
-				int len;
-				while ((len = zis.read(buffer)) > 0) {
-					zos.write(buffer, 0, len);
+	private byte[] zipWithExisting(boolean groupExists, String groupId, MultipartFile[] files) {
+		Map<String, byte[]> entries = new LinkedHashMap<>();
+		try {
+			if (groupExists) {
+				byte[] existing = apiMessageService.getExisting(groupId);
+				if (existing == null) {
+					throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Kunne ikke hente de tidligere uploadede filer. Prøv venligst igen.");
 				}
-				zos.closeEntry();
+				try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(existing))) {
+					ZipEntry entry;
+					while ((entry = zis.getNextEntry()) != null) {
+						entries.put(entry.getName(), zis.readAllBytes());
+					}
+				}
+			}
+			for (MultipartFile file : files) {
+				if (entries.put(file.getOriginalFilename(), file.getBytes()) != null) {
+					log.info("Replacing {} in groupId {}", file.getOriginalFilename(), groupId);
+				}
 			}
 
-			// Add new files to the zip
-			for (MultipartFile file : newFiles) {
-				ZipEntry zipEntry = new ZipEntry(Objects.requireNonNull(file.getOriginalFilename()));
-				zos.putNextEntry(zipEntry);
-				zos.write(file.getBytes());
-				zos.closeEntry();
+			ByteArrayOutputStream baos = new ByteArrayOutputStream();
+			try (ZipOutputStream zos = new ZipOutputStream(baos)) {
+				for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+					zos.putNextEntry(new ZipEntry(entry.getKey()));
+					zos.write(entry.getValue());
+					zos.closeEntry();
+				}
 			}
-
+			return baos.toByteArray();
 		} catch (IOException e) {
-			log.error("Unable to merge zip files: {}", e.getMessage());
-			return null;
+			log.error("Unable to zip files for groupId {}", groupId, e);
+			throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Kunne ikke gemme filen. Prøv venligst igen.");
 		}
-
-		return baos.toByteArray();
 	}
 
 	private void validateFileType(String filename) {

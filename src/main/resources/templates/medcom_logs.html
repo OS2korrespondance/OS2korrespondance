@@ -13,7 +13,7 @@
 		            <div class="col-lg-10">
 		            	<div class="ibox">
 							<div class="ibox-title">
-								<h5><em class="fa fa-bars"></em> &nbsp; Log</h5>
+								<h5><em class="fa fa-bars"></em> &nbsp; Beskedlog</h5>
 							</div>
 
 							<div class="ibox-content">
@@ -22,33 +22,43 @@
 			                		<thead>
 										<tr>
 											<th class="col-lg-1">Status</th>
+                                            <th class="col-lg-1">Format</th>
 											<th class="col-lg-2">Besked afsendt</th>
 											<th class="col-lg-2">Kvittering modtaget</th>
 											<th class="col-lg-2">Kvitteringstype</th>
-											<th class="col-lg-4">Evt. afvisningsgrund</th>
+											<th class="col-lg-2">Besked-id</th>
+											<th class="col-lg-1">Evt. afvisningsgrund</th>
 											<th class="col-lg-1">Handlinger</th>
 										</tr>
 									</thead>
 					                <tbody>
-						                <tr th:each="log: ${logsOutgoing}">
-						                	<td th:if="${log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).POSITIVE && log.mailTts != null}" title="Positiv kvittering"><em class="fa-fw fa fa-circle" style="color: green; font-size: 20px;"></em></td>
-								        	<td th:if="${(log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).NEGATIVE || log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).NEGATIVE_VANS) && log.mailTts != null}" title="Negativ kvittering"><em class="fa-fw fa fa-circle" style="color: red; font-size: 20px;"></em></td>
-								        	<td th:if="${log.receiptType !=null && log.mailTts == null}" title="Ukendt kvittering"><em class="fa-fw fa fa-exclamation-triangle" style="color: orange; font-size: 20px;"></em></td>
-								        	<td th:if="${log.receiptType == null}" title="Ingen kvittering modtaget"><em class="fa-fw fa fa-circle" style="color: grey; font-size: 20px;"></em></td>
-						                    <td>
-						                    	<span th:if="${log.mailTts != null}" th:text="${#temporals.format(log.mailTts, 'yyyy-MM-dd HH:mm')}"></span>
+						                <tr th:each="row: ${rowsOutgoing}">
+						                	<td th:if="${row.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).POSITIVE && row.log.mailTts != null}" title="Positiv kvittering"><em class="fa-fw fa fa-circle" style="color: green; font-size: 20px;"></em></td>
+								        	<td th:if="${(row.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).NEGATIVE || row.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).NEGATIVE_VANS) && row.log.mailTts != null}" title="Negativ kvittering"><em class="fa-fw fa fa-circle" style="color: red; font-size: 20px;"></em></td>
+								        	<td th:if="${row.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).TRANSIENT && row.log.mailTts != null}" title="Midlertidig teknisk fejl hos modtageren"><em class="fa-fw fa fa-circle" style="color: orange; font-size: 20px;"></em></td>
+								        	<td th:if="${row.receiptType !=null && row.log.mailTts == null}" title="Ukendt kvittering"><em class="fa-fw fa fa-exclamation-triangle" style="color: orange; font-size: 20px;"></em></td>
+								        	<td th:if="${row.receiptType == null}" title="Ingen kvittering modtaget"><em class="fa-fw fa fa-circle" style="color: grey; font-size: 20px;"></em></td>
+                                            <td>
+                                                <span th:if="${row.log.messageFormat != null}" th:text="${row.log.messageFormat.displayValue}"></span>
+                                                <span th:if="${row.log.messageFormat == null}">OIOXML</span>
+                                            </td>
+                                            <td th:attr="data-order=${(row.log.mailTts != null ? #temporals.format(row.log.mailTts, 'yyyyMMddHHmmss') : '') + '-' + #numbers.formatInteger(row.log.id, 12)}">
+						                    	<span th:if="${row.log.mailTts != null}" th:text="${#temporals.format(row.log.mailTts, 'yyyy-MM-dd HH:mm:ss')}"></span>
 						                    </td>
 						                    <td>
-						                    	<span th:if="${log.receiptTts != null}" th:text="${#temporals.format(log.receiptTts, 'yyyy-MM-dd HH:mm')}"></span>
+						                    	<span th:if="${row.receiptTts != null}" th:text="${#temporals.format(row.receiptTts, 'yyyy-MM-dd HH:mm:ss')}"></span>
 						                    </td>
 						                    <td>
-						                    	<span th:if="${log.receiptType != null}" th:text="${log.receiptType.displayValue}"></span>
+						                    	<span th:if="${row.receiptType != null}" th:text="${row.receiptType.displayValue}"></span>
 						                    </td>
 						                    <td>
-						                    	<span th:if="${log.negativeReceiptReason != null}" th:text="${log.negativeReceiptReason}"></span>
+						                    	<span th:if="${row.log.letterIdentifier != null}" th:text="${row.log.letterIdentifier}" title="Beskeden kvitteringen hører til"></span>
 						                    </td>
 						                    <td>
-						                    	<a th:href="${'/logs/' + log.id}"><em class="fa fa-search" style="color: black;" title="Se logdetaljer"></em></a>
+						                    	<span th:if="${row.negativeReceiptReason != null}" th:text="${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).afvisningsgrund(row.negativeReceiptReason)}"></span>
+						                    </td>
+						                    <td>
+						                    	<a th:href="${'/logs/' + row.log.id}"><em class="fa fa-search" style="color: black;" title="Se logdetaljer"></em></a>
 						                    </td>
 						                </tr>
 					                </tbody>
@@ -59,10 +69,12 @@
 			                		<thead>
 										<tr>
 											<th class="col-lg-1">Status</th>
+                                            <th class="col-lg-1">Format</th>
 											<th class="col-lg-2">Besked modtaget</th>
 											<th class="col-lg-2">Kvittering afsendt</th>
 											<th class="col-lg-2">Kvitteringstype</th>
-											<th class="col-lg-4">Evt. afvisningsgrund</th>
+											<th class="col-lg-2">Besked-id</th>
+											<th class="col-lg-1">Evt. afvisningsgrund</th>
 											<th class="col-lg-1">Handlinger</th>
 										</tr>
 									</thead>
@@ -71,7 +83,11 @@
 						                	<td th:if="${log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).POSITIVE}" title="Positiv kvittering"><em class="fa-fw fa fa-circle" style="color: green; font-size: 20px;"></em></td>
 								        	<td th:if="${log.receiptType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReceiptType).NEGATIVE}" title="Negativ kvittering"><em class="fa-fw fa fa-circle" style="color: red; font-size: 20px;"></em></td>
 								        	<td th:if="${log.receiptType == null}" title="Ingen kvittering sendt"><em class="fa-fw fa fa-circle" style="color: grey; font-size: 20px;"></em></td>
-						                    <td>
+                                            <td>
+                                                <span th:if="${log.messageFormat != null}" th:text="${log.messageFormat.displayValue}"></span>
+                                                <span th:if="${log.messageFormat == null}">OIOXML</span>
+                                            </td>
+                                            <td>
 						                    	<span th:if="${log.mailTts != null}" th:text="${#temporals.format(log.mailTts, 'yyyy-MM-dd HH:mm')}"></span>
 						                    </td>
 						                    <td>
@@ -81,7 +97,10 @@
 						                    	<span th:if="${log.receiptType != null}" th:text="${log.receiptType.displayValue}"></span>
 						                    </td>
 						                    <td>
-						                    	<span th:if="${log.negativeReceiptReason != null}" th:text="${log.negativeReceiptReason}"></span>
+						                    	<span th:if="${log.letterIdentifier != null}" th:text="${log.letterIdentifier}" title="Beskeden kvitteringen hører til"></span>
+						                    </td>
+						                    <td>
+						                    	<span th:if="${log.negativeReceiptReason != null}" th:text="${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).afvisningsgrund(log.negativeReceiptReason)}"></span>
 						                    </td>
 						                    <td>
 						                    	<a th:href="${'/logs/' + log.id}"><em class="fa fa-search" style="color: black;" title="Se logdetaljer"></em></a>
@@ -124,7 +143,7 @@
 						{ "orderable": false, "searchable": false, "targets": 0 },
 					    { "orderable": false, "searchable": false, "targets": 5 }
 					  ],
-					"order": [ 1, 'desc' ],
+					"order": [ [2, 'desc'], [3, 'desc'] ],
 					"language" : {
 						"search" : "Søg",
 						"lengthMenu" : "_MENU_ logs per side",
@@ -148,7 +167,7 @@
 						{ "orderable": false, "searchable": false, "targets": 0 },
 						{ "orderable": false, "searchable": false, "targets": 5 }
 					  ],
-					"order": [ 1, 'desc' ],
+					"order": [ 2, 'desc' ],
 					"language" : {
 						"search" : "Søg",
 						"lengthMenu" : "_MENU_ logs per side",

@@ -39,9 +39,25 @@ public class MonitoringState {
 	@Column(name = "alarm_interval_minutes", nullable = false)
 	private int alarmIntervalMinutes = 180;
 
+	// MedcomFileSync's standard-cron kører ikke mellem 00 og 05
+	@Column(name = "quiet_start_hour")
+	private Integer quietStartHour = 0;
+
+	@Column(name = "quiet_end_hour")
+	private Integer quietEndHour = 5;
+
 	@Column(name = "last_error_alarm_sent")
 	private LocalDateTime lastErrorAlarmSent;
 
 	@Column(name = "last_error_alarm_key")
 	private String lastErrorAlarmKey;
+
+	@Column(name = "gray_receipt_alarm_enabled", nullable = false)
+	private boolean grayReceiptAlarmEnabled;
+
+	@Column(name = "gray_receipt_alarm_days", nullable = false)
+	private int grayReceiptAlarmDays = 5;
+
+	@Column(name = "sor_last_import")
+	private LocalDateTime sorLastImport;
 }

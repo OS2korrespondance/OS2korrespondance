@@ -118,6 +118,10 @@ namespace S3FileUploader.Service
                 var request = new RestRequest();
                 request.AddHeader("ApiKey", apiKey);
                 var response = client.Execute<List<string>>(request);
+                if (!response.IsSuccessful || response.Data == null)
+                {
+                    throw new Exception($"Kunne ikke hente fillisten fra {restUrl} - {response.ResponseStatus}, HTTP-status: {(int)response.StatusCode} {response.StatusCode}, fejl: {response.ErrorException?.GetBaseException().Message ?? response.ErrorMessage}");
+                }
 
                 return response.Data;
             }

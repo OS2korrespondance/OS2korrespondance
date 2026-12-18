@@ -7,6 +7,8 @@ CREATE OR REPLACE VIEW view_mailbox AS SELECT
     m.original_folder,
     m.associated_identifier,
     m.subject,
+    m.message_kind,
+    m.category,
     COUNT(a.id) AS attachment_count,
     COALESCE(m.received, m.sent) as received,
     IF(STRCMP(m.original_folder,"SENT") = 0, rr.short_organisation_name, rs.short_organisation_name) AS other_party,
@@ -15,6 +17,7 @@ CREATE OR REPLACE VIEW view_mailbox AS SELECT
     m.inbox_folder_id,
     m.read_mail,
     p.cpr AS patient_cpr,
+    COALESCE(p.alternative_identifier, 0) AS patient_alternative_identifier,
     p.name AS patient_name,
     EXISTS(SELECT 1 FROM mail reply WHERE reply.answer_to = m.id AND reply.draft = 0) AS replied
   FROM mail m
@@ -25,6 +28,8 @@ CREATE OR REPLACE VIEW view_mailbox AS SELECT
   WHERE m.draft = 0
   GROUP BY
     m.id,
+    m.message_kind,
+    m.category,
     m.high_priority_mail,
     m.original_folder,
     m.associated_identifier,
@@ -38,4 +43,5 @@ CREATE OR REPLACE VIEW view_mailbox AS SELECT
     m.inbox_folder_id,
     m.read_mail,
     p.cpr,
+    p.alternative_identifier,
     p.name

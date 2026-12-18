@@ -3,16 +3,19 @@ package dk.digitalidentity.medcommailbox.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dk.digitalidentity.medcommailbox.config.MedcomMailboxConfiguration;
 import dk.digitalidentity.medcommailbox.dao.MonitoringStateDao;
 import dk.digitalidentity.medcommailbox.dao.MonitoringSubscriberDao;
 import dk.digitalidentity.medcommailbox.model.api.ErrorReportRequest;
 import dk.digitalidentity.medcommailbox.model.api.IsAlivePathStatus;
 import dk.digitalidentity.medcommailbox.model.api.IsAliveRequest;
+import dk.digitalidentity.medcommailbox.model.entity.MedcomLog;
 import dk.digitalidentity.medcommailbox.model.entity.MonitoringState;
 import dk.digitalidentity.medcommailbox.model.entity.MonitoringSubscriber;
 import dk.digitalidentity.medcommailbox.model.entity.enums.MonitoringSubscriberType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,11 @@ public class MonitoringService {
 	private final MonitoringSubscriberDao monitoringSubscriberDao;
 	private final EmailService emailService;
 	private final ObjectMapper objectMapper;
+	private final MedcomLogService medcomLogService;
+	private final MedcomMailboxConfiguration config;
+
+	@Value("${di.saml.sp.baseUrl}")
+	private String baseUrl;
 
 	// -- Error logs --
 	@Transactional
@@ -94,7 +102,7 @@ public class MonitoringService {
 
 		// Reset alarm throttle when service comes back after being down
 		if (state.getLastSeen() != null
-				&& state.getLastSeen().isBefore(LocalDateTime.now().minusMinutes(15))) {
+				&& isOverdue(state.getLastSeen(), LocalDateTime.now(), state.getQuietStartHour(), state.getQuietEndHour())) {
 			log.info("MedcomFileSync is back online after being down since {}", state.getLastSeen());
 			state.setLastAlarmSent(null);
 		}
@@ -122,8 +130,8 @@ public class MonitoringService {
 			return;
 		}
 
-		boolean isDown = state.getLastSeen().isBefore(LocalDateTime.now().minusMinutes(15));
-		if (!isDown) {
+		LocalDateTime now = LocalDateTime.now();
+		if (!isOverdue(state.getLastSeen(), now, state.getQuietStartHour(), state.getQuietEndHour())) {
 			return;
 		}
 
@@ -138,6 +146,29 @@ public class MonitoringService {
 		sendAlarm("MedcomFileSync har ikke rapporteret siden " + state.getLastSeen().toString().replace("T", " "));
 		state.setLastAlarmSent(LocalDateTime.now());
 		monitoringStateDao.save(state);
+	}
+
+	static boolean isOverdue(LocalDateTime lastSeen, LocalDateTime now, Integer quietStartHour, Integer quietEndHour) {
+		LocalDateTime expectedSince = lastSeen;
+		if (quietStartHour != null && quietEndHour != null) {
+			int hour = now.getHour();
+			boolean inQuietHours = quietStartHour < quietEndHour
+					? hour >= quietStartHour && hour < quietEndHour
+					: hour >= quietStartHour || hour < quietEndHour;
+			if (inQuietHours) {
+				return false;
+			}
+
+			LocalDateTime quietEnded = now.toLocalDate().atTime(quietEndHour, 0);
+			if (quietEnded.isAfter(now)) {
+				quietEnded = quietEnded.minusDays(1);
+			}
+			if (quietEnded.isAfter(expectedSince)) {
+				expectedSince = quietEnded;
+			}
+		}
+
+		return expectedSince.isBefore(now.minusMinutes(15));
 	}
 
 	// -- Subscriber management --
@@ -177,6 +208,26 @@ public class MonitoringService {
 		MonitoringState state = getOrCreateState();
 		state.setAlarmIntervalMinutes(minutes);
 		monitoringStateDao.save(state);
+	}
+
+	@Transactional
+	public void setQuietHours(Integer startHour, Integer endHour) {
+		MonitoringState state = getOrCreateState();
+		state.setQuietStartHour(startHour);
+		state.setQuietEndHour(endHour);
+		monitoringStateDao.save(state);
+	}
+
+	@Transactional
+	public void recordSorImport(LocalDateTime when) {
+		MonitoringState state = getOrCreateState();
+		state.setSorLastImport(when);
+		monitoringStateDao.save(state);
+	}
+
+	/** Til fejl i appens egne baggrundsjob, som ikke går gennem MedcomFileSync's fejlrapportering. */
+	public void sendSystemAlarm(String message) {
+		sendAlarm(message);
 	}
 
 	// -- Internal helpers --
@@ -276,5 +327,47 @@ public class MonitoringService {
 		}
 
 		return String.join("<br/>", changes);
+	}
+
+	@Transactional
+	public void checkGrayReceipts() {
+		MonitoringState state = getOrCreateState();
+		if (!state.isGrayReceiptAlarmEnabled()) {
+			return;
+		}
+
+		LocalDateTime threshold = LocalDateTime.now().minusDays(state.getGrayReceiptAlarmDays());
+		List<MedcomLog> grayReceipts = medcomLogService.getUnalarmedGrayReceipts(threshold);
+		if (grayReceipts.isEmpty()) {
+			return;
+		}
+
+		log.warn("Found {} message(s) with unresolved gray receipt status older than {} day(s)",
+				grayReceipts.size(), state.getGrayReceiptAlarmDays());
+
+		String details = grayReceipts.stream()
+				.map(this::formatGrayReceiptLine)
+				.collect(Collectors.joining("<br/>"));
+		sendAlarm("Følgende beskeder har hverken fået positiv eller negativ kvittering:<br/>" + details);
+
+		for (MedcomLog grayReceipt : grayReceipts) {
+			grayReceipt.setGrayReceiptAlarmSent(true);
+			medcomLogService.save(grayReceipt);
+		}
+	}
+
+	@Transactional
+	public void setGrayReceiptAlarmConfig(boolean enabled, int days) {
+		MonitoringState state = getOrCreateState();
+		state.setGrayReceiptAlarmEnabled(enabled);
+		state.setGrayReceiptAlarmDays(days);
+		monitoringStateDao.save(state);
+	}
+
+	private String formatGrayReceiptLine(MedcomLog mlog) {
+		String logUrl = baseUrl + "/logs/" + mlog.getId();
+		return "Envelope " + mlog.getEnvelopeIdentifier() + " / brev " + mlog.getLetterIdentifier()
+				+ " (afsendt " + mlog.getMailTts().toString().replace("T", " ") + ") - "
+				+ "<a href=\"" + logUrl + "\">Se log</a>";
 	}
 }

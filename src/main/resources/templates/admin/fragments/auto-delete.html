@@ -1,6 +1,6 @@
 <div th:fragment="autoDeleteList">
     <div id="autoDeleteConfiguration">
-        <p>Når automatisk sletning er slået til, vil beskeder automatisk blive slettet efter det konfigurerede antal dage, hvis de er læst</p>
+        <p>Når automatisk sletning er slået til, flyttes alle beskeder, også ulæste, arkiverede og sendte, automatisk til slettede beskeder efter det konfigurerede antal dage</p>
         <th:block th:each="inbox : ${inboxes}">
             <div th:replace="~{admin/fragments/auto-delete :: autoDelete(${inbox}, ${autoDeleteUrl})}"></div>
         </th:block>
@@ -29,7 +29,7 @@
                 <div class="px-3 pt-3">
                     <div class="form-group">
                         <label>Antal dage inden sletning</label>
-                        <input type="number" class="form-control form-control-sm"
+                        <input type="number" min="1" class="form-control form-control-sm"
                                th:id="'auto-delete-days-' + ${inbox.eanIdentifier}"
                                th:value="${inbox.autoDeleteDays}"
                                placeholder="dage">

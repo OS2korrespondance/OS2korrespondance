@@ -46,4 +46,31 @@ public class MonitoringAdminRestController {
 		monitoringService.setAlarmInterval(form.minutes());
 		return new ResponseEntity<>(HttpStatus.OK);
 	}
+
+	record GrayReceiptAlarmForm(boolean enabled, @NotNull int days) {}
+
+	@PostMapping("/setGrayReceiptAlarmConfig")
+	public ResponseEntity<Void> setGrayReceiptAlarmConfig(@Valid @RequestBody GrayReceiptAlarmForm form) {
+		if (form.days() < 1) {
+			return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+		}
+		monitoringService.setGrayReceiptAlarmConfig(form.enabled(), form.days());
+		return new ResponseEntity<>(HttpStatus.OK);
+	}
+
+	record QuietHoursForm(Integer startHour, Integer endHour) {}
+
+	@PostMapping("/setQuietHours")
+	public ResponseEntity<Void> setQuietHours(@RequestBody QuietHoursForm form) {
+		boolean disabled = form.startHour() == null && form.endHour() == null;
+		boolean valid = form.startHour() != null && form.endHour() != null
+				&& form.startHour() >= 0 && form.startHour() <= 23
+				&& form.endHour() >= 0 && form.endHour() <= 23
+				&& !form.startHour().equals(form.endHour());
+		if (!disabled && !valid) {
+			return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+		}
+		monitoringService.setQuietHours(form.startHour(), form.endHour());
+		return new ResponseEntity<>(HttpStatus.OK);
+	}
 }

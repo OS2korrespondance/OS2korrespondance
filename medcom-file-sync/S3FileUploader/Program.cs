@@ -16,7 +16,13 @@ namespace S3FileUploader
                 .AddJsonFile("appsettings.json")
                 .Build();
 
-            Log.Logger = new LoggerConfiguration().WriteTo.File(configuration["LogFile"]).CreateLogger();
+            Log.Logger = new LoggerConfiguration()
+                .WriteTo.File(configuration["LogFile"],
+                    rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: 100 * 1024 * 1024,
+                    rollOnFileSizeLimit: true,
+                    retainedFileCountLimit: 31)
+                .CreateLogger();
 
             IServiceCollection services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(configuration);

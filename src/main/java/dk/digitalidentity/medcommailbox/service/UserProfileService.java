@@ -23,14 +23,7 @@ public class UserProfileService {
 				.orElse("");
 	}
 
-	public UserProfile save(String userId, String signature) {
-		UserProfile profile = userProfileRepository.findByUserId(userId)
-				.orElseGet(() -> {
-					UserProfile newProfile = new UserProfile();
-					newProfile.setUserId(userId);
-					return newProfile;
-				});
-		profile.setSignature(signature);
-		return userProfileRepository.save(profile);
+	public UserProfile save(UserProfile userProfile) {
+		return userProfileRepository.save(userProfile);
 	}
 }

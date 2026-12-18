@@ -11,10 +11,10 @@ import dk.digitalidentity.medcommailbox.config.properties.Sygesikring;
 import dk.digitalidentity.medcommailbox.security.SecurityUtil;
 import dk.digitalidentity.medcommailbox.service.cpr.ICprService;
 import dk.digitalidentity.medcommailbox.service.ssr.dto.DoctorLookupDto;
+import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.SygesikringClient;
 import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.ServiceplatformFault;
 import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.SygesikringsoplysningerLaesPayloadResponseType;
 import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.SygesikringsoplysningerLaesResponseType;
-import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.SygesikringsoplysningerServicePort;
 import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.SikretType;
 import dk.digitalidentity.medcommailbox.serviceplatform.sygesikring.generated.YderType;
 import jakarta.xml.ws.WebServiceException;
@@ -34,7 +34,7 @@ class SSRServiceTest {
 	private static final String PRAKSISBETEGNELSE = "Testlægehuset";
 
 	@Mock
-	private SygesikringsoplysningerServicePort mockPort;
+	private SygesikringClient mockClient;
 	@Mock
 	private ICprService iCprService;
 	@Mock
@@ -47,8 +47,6 @@ class SSRServiceTest {
 	void setUp() {
 		Sygesikring sygesikring = new Sygesikring();
 		sygesikring.setEnabled(true);
-		sygesikring.setServiceAgreementUuid("sa-uuid");
-		sygesikring.setUserSystemUuid("us-uuid");
 		configuration = new MedcomMailboxConfiguration();
 		configuration.setSygesikring(sygesikring);
 
@@ -56,14 +54,14 @@ class SSRServiceTest {
 		ReflectionTestUtils.setField(service, "settings", configuration);
 		ReflectionTestUtils.setField(service, "iCprService", iCprService);
 		ReflectionTestUtils.setField(service, "securityUtil", securityUtil);
-		ReflectionTestUtils.setField(service, "port", mockPort);
+		ReflectionTestUtils.setField(service, "client", mockClient);
 	}
 
 	@Test
 	void lookupDoctor_mapsNuvaerendeYderCorrectly() throws ServiceplatformFault {
 		when(iCprService.validCpr(VALID_CPR)).thenReturn(true);
 		when(securityUtil.getUserId()).thenReturn("user-id");
-		when(mockPort.sygesikringsoplysningerLaes(any())).thenReturn(buildResponse(YDERNUMMER, PRAKSISBETEGNELSE, "Testvej 1", "12345678"));
+		when(mockClient.sygesikringsoplysningerLaes(any())).thenReturn(buildResponse(YDERNUMMER, PRAKSISBETEGNELSE, "Testvej 1", "12345678"));
 
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
@@ -78,7 +76,7 @@ class SSRServiceTest {
 	void lookupDoctor_whenNuvaerendeYderIsNull_returnsEmpty() throws ServiceplatformFault {
 		when(iCprService.validCpr(VALID_CPR)).thenReturn(true);
 		when(securityUtil.getUserId()).thenReturn("user-id");
-		when(mockPort.sygesikringsoplysningerLaes(any())).thenReturn(buildResponseNoGP());
+		when(mockClient.sygesikringsoplysningerLaes(any())).thenReturn(buildResponseNoGP());
 
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
@@ -89,7 +87,7 @@ class SSRServiceTest {
 	void lookupDoctor_whenServiceplatformFault_returnsEmpty() throws ServiceplatformFault {
 		when(iCprService.validCpr(VALID_CPR)).thenReturn(true);
 		when(securityUtil.getUserId()).thenReturn("user-id");
-		when(mockPort.sygesikringsoplysningerLaes(any())).thenThrow(new ServiceplatformFault("service fault"));
+		when(mockClient.sygesikringsoplysningerLaes(any())).thenThrow(new ServiceplatformFault("service fault"));
 
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
@@ -100,7 +98,7 @@ class SSRServiceTest {
 	void lookupDoctor_whenTransportException_returnsEmpty() throws ServiceplatformFault {
 		when(iCprService.validCpr(VALID_CPR)).thenReturn(true);
 		when(securityUtil.getUserId()).thenReturn("user-id");
-		when(mockPort.sygesikringsoplysningerLaes(any())).thenThrow(new WebServiceException("connection timed out"));
+		when(mockClient.sygesikringsoplysningerLaes(any())).thenThrow(new WebServiceException("connection timed out"));
 
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
@@ -114,7 +112,7 @@ class SSRServiceTest {
 		Optional<DoctorLookupDto> result = service.lookupDoctor("notacpr");
 
 		assertThat(result).isEmpty();
-		verify(mockPort, never()).sygesikringsoplysningerLaes(any());
+		verify(mockClient, never()).sygesikringsoplysningerLaes(any());
 	}
 
 	@Test
@@ -125,18 +123,18 @@ class SSRServiceTest {
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
 		assertThat(result).isEmpty();
-		verify(mockPort, never()).sygesikringsoplysningerLaes(any());
+		verify(mockClient, never()).sygesikringsoplysningerLaes(any());
 	}
 
 	@Test
-	void lookupDoctor_whenPortNotInitialized_returnsEmpty() throws ServiceplatformFault {
+	void lookupDoctor_whenClientNotInitialized_returnsEmpty() throws ServiceplatformFault {
 		when(iCprService.validCpr(VALID_CPR)).thenReturn(true);
-		ReflectionTestUtils.setField(service, "port", null);
+		ReflectionTestUtils.setField(service, "client", null);
 
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
 		assertThat(result).isEmpty();
-		verify(mockPort, never()).sygesikringsoplysningerLaes(any());
+		verify(mockClient, never()).sygesikringsoplysningerLaes(any());
 	}
 
 	@Test
@@ -147,7 +145,7 @@ class SSRServiceTest {
 		Optional<DoctorLookupDto> result = service.lookupDoctor(VALID_CPR);
 
 		assertThat(result).isEmpty();
-		verify(mockPort, never()).sygesikringsoplysningerLaes(any());
+		verify(mockClient, never()).sygesikringsoplysningerLaes(any());
 	}
 
 	// --- helpers ---

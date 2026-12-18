@@ -1,0 +1,1 @@
+ALTER TABLE receipt_log ADD COLUMN resend_count INT NOT NULL DEFAULT 0;

@@ -17,15 +17,25 @@ COPY src src
 RUN mvn package -DskipTests
 
 # now build deployment image
-FROM amazoncorretto:21
+# Låst til Corretto 21.0.13.1.2 (CVE-2026-114938), så en cachet sårbar base ikke genbruges
+FROM amazoncorretto:21@sha256:3284a05cb82e9bceb4857f9d70788a6f72681d9070b550ae5f477b5e3dc81a5c
+
+RUN dnf install -y shadow-utils \
+	&& groupadd -g 1000 app \
+	&& useradd -u 1000 -g 1000 -d /runtime -M -s /sbin/nologin app \
+	&& dnf clean all
+
+ENV TZ=Europe/Copenhagen
 
 VOLUME /tmp
 ARG TARGET=/workspace/app/target
 COPY --from=build ${TARGET}/medcom-mailbox-1.0.0.jar .
 
 COPY /deploy .
-RUN chmod +x run.sh
+RUN chmod 755 run.sh
 
 EXPOSE 8385
 
+# Arbejdsmappen forbliver /, da deployments monterer config på /config
+USER 1000:1000
 ENTRYPOINT ["/bin/bash", "run.sh"]

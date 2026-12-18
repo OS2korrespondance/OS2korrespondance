@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -31,6 +32,11 @@ public class InboxSubscriberService {
 	public Set<InboxSubscriber> findForEan(final String ean) {
 		final Inbox inbox = getOrCreateInbox(ean);
 		return new HashSet<>(inbox.getSubscribers());
+	}
+
+	@Transactional
+	public boolean isNegativeReceiptNotificationEnabled(final String ean) {
+		return getOrCreateInbox(ean).isNegativeReceiptNotification();
 	}
 
 	/**
@@ -55,6 +61,22 @@ public class InboxSubscriberService {
 	public void removeSubscriber(final String inboxEan, final String email) {
 		final Inbox inbox = getOrCreateInbox(inboxEan);
 		inbox.getSubscribers().removeIf(s -> s.getEmail().equals(email));
+	}
+
+	@Transactional
+	public void setSubscriberNotifyNewMessage(final String inboxEan, final String email, final boolean value) {
+		findSubscriber(inboxEan, email).ifPresent(s -> s.setNotifyNewMessage(value));
+	}
+
+	@Transactional
+	public void setSubscriberNotifyNegativeReceipt(final String inboxEan, final String email, final boolean value) {
+		findSubscriber(inboxEan, email).ifPresent(s -> s.setNotifyNegativeReceipt(value));
+	}
+
+	private Optional<InboxSubscriber> findSubscriber(final String inboxEan, final String email) {
+		return getOrCreateInbox(inboxEan).getSubscribers().stream()
+				.filter(s -> s.getEmail().equals(email))
+				.findFirst();
 	}
 
 	/**

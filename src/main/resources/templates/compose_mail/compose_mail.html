@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
 	  xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity4">
-<head th:replace="~{fragments/header :: header(checkbox = true)}" />
+<head th:replace="~{fragments/header :: header(checkbox = true, select2 = true)}" />
 <body class="top-navigation">
 	<div id="wrapper">
 	    <div id="page-wrapper" class="gray-bg">
@@ -9,36 +9,40 @@
 
 	        <div class="wrapper wrapper-content">
 	        	<div class="row">
-		            <div class="col-lg-3">
-		                <div th:replace="~{fragments/mailbox_menu :: mailboxMenu}"></div>
-		            </div>
-		            <div class="col-lg-9 animated fadeInRight">
+                    <div class="col-lg-3" th:unless="${sendOnlyUser}">
+                        <div th:replace="~{fragments/mailbox_menu :: mailboxMenu}"></div>
+                    </div>
+                    <div class="animated fadeInRight" th:classappend="${sendOnlyUser} ? 'col-lg-10 offset-lg-1' : 'col-lg-9'">
 			            <div class="mail-box-header">
-			                <div class="float-right tooltip-demo">
-			                    <a href="/mailbox/INBOX" class="btn btn-danger" data-toggle="tooltip" data-placement="top" title="Annuller besked"><i class="fa fa-times"></i> Annuller</a>
-			                </div>
+                            <div class="float-right tooltip-demo" th:unless="${sendOnlyUser}">
+                                <a href="/mailbox/INBOX" class="btn btn-danger" data-toggle="tooltip" data-placement="top" title="Annuller besked"><i class="fa fa-times"></i> Annuller</a>
+                            </div>
 			                <h2 th:if="${answer}">
-			                    Besvar besked fra <span th:text="${to}"></span>:
+			                    Svar til <span th:text="${to}"></span>:
 			                </h2>
-			                <h2 th:if="${!answer}">
+			                <h2 th:if="${!answer}" th:text="${forward} ? 'Videresend besked' : 'Send besked'">
 			                    Send besked
 			                </h2>
 			            </div>
                 		<div class="mail-box">
-	                		<div class="col-lg-12">
+	                		<div class="col-lg-12" th:with="patientLocked=${answer} or (${forward} and ${fhirEnabled})">
+	                			<p class="text-muted"><span class="required"></span> skal udfyldes</p>
 	                			<th:block th:if="${!answer}">
 		                			<div class="form-group row">
-	                        			<label class="col-lg-2 col-form-label">Modtager:</label>
+	                        			<label class="col-lg-2 col-form-label required">Modtager:</label>
 	                            		<div class="col-lg-10">
-	                            			<select class="form-control" id="recipient">
-												<option th:if="${selectedRecipient == null}" value="">Vælg modtager</option>
-	                            				<option th:each="recipient : ${recipients}" th:text="${recipient.fullOrganisationName}" th:value="${recipient.eanIdentifier}"
-														th:selected="${selectedRecipient != null && selectedRecipient.getIdentifier().equals(recipient.getIdentifier())}"></option>
+	                            			<select class="form-control" id="recipient" style="width: 100%">
+												<option></option>
+												<option th:if="${selectedRecipient != null}" selected="selected" th:value="${selectedRecipient.eanIdentifier}"
+														th:text="${selectedRecipient.fullOrganisationName}"
+														th:attr="data-bilag=${!selectedRecipient.attachmentsBlocked()}"></option>
 	                            			</select>
+	                            			<small id="recipientHint" class="form-text text-muted" th:text="${recipientHint}"></small>
+	                            			<style>.select2-results__option--highlighted .text-muted { color: inherit !important; }</style>
 	                            		</div>
 	                       			</div>
 									<div class="form-group row">
-										<label class="col-lg-2 col-form-label">Afsender:</label>
+										<label class="col-lg-2 col-form-label required">Afsender:</label>
 										<div class="col-lg-10">
 											<select class="form-control" id="sender">
 												<option th:each="sender : ${senders}" th:text="${sender.organisationName} + ' (' + ${sender.identifier} + ')'"
@@ -46,19 +50,23 @@
 											</select>
 										</div>
 									</div>
+	                       			<th:block th:unless="${patientLocked}">
 	                       			<div class="form-group row">
-	                        			<label class="col-lg-2 col-form-label">Patient cpr:</label>
+	                        			<label class="col-lg-2 col-form-label required">Patient cpr:</label>
 	                            		<div class="col-lg-10">
 	                            			<input type="text" class="form-control" id="patientCpr" th:value="${patientCpr}">
 	                            			<small id="gpHint" class="form-text text-muted"></small>
 	                            		</div>
 	                       			</div>
 	                       			<div class="form-group row">
-	                        			<label class="col-lg-2 col-form-label">Patient navn:</label>
+	                        			<label class="col-lg-2 col-form-label required">Patient navn:</label>
 	                            		<div class="col-lg-10">
 	                            			<input class="form-control" id="patientName" th:value="${patientName}">
 	                            		</div>
 	                       			</div>
+	                       			</th:block>
+	                       			<!-- Låst patient, men opslaget skal stadig foreslå patientens læge som modtager. -->
+	                       			<input th:if="${patientLocked}" type="hidden" id="patientCpr" th:value="${patientCpr}">
 									<div class="form-group row">
 										<label class="col-lg-2 col-form-label">Beskedskabelon:</label>
 										<div class="col-lg-10">
@@ -69,37 +77,132 @@
 											</select>
 										</div>
 									</div>
-	                       			<div class="form-group row">
-                        				<label class="col-lg-2 col-form-label">Emne:</label>
-                            			<div class="col-lg-10">
-                            				<input type="text" class="form-control" id="subject" th:value="${subject}">
-                            			</div>
-                       				</div>
                        			</th:block>
-                       			<th:block th:if="${answer}"> 
-                       				<p><strong>Patient: </strong> <span th:text="${patient.name} + ' (' + ${patient.cpr} + ' - ' + ${patient.episodeOfCareStatusCode.displayValue} + ')'"></span></p>
-                       				<p><strong>Emne: </strong> <span th:text="${subject}"></span></p>
-                       			</th:block>
-                       			<div class="form-group row">
-									<label class="col-lg-2 col-form-label">Høj prioritet:</label>
-									<div class="col-lg-10">
-										<label><input id="priority" type="checkbox" class="i-checks"></label>
-									</div>
-								</div>
+                                <p th:if="${patientLocked}"><strong>Patient: </strong> <span th:text="${patient.name} + ' (' + ${T(dk.digitalidentity.medcommailbox.util.PatientIdentifier).display(patient.cpr, patient.alternativeIdentifier)}
+                                    + (${patient.episodeOfCareStatusCode != null} ? ' - ' + ${patient.episodeOfCareStatusCode.displayValue} : '')
+                                    + ')'"></span>
+                                    <span th:if="${patient.otherIdentifiers != null}" class="text-muted"
+                                          th:text="' — også modtaget: ' + ${patient.otherIdentifiers}"></span></p>
+                                <th:block th:if="${answer}">
+                                    <p th:if="${!fhirEnabled}"><strong>Emne: </strong> <span th:text="${subject}"></span></p>
+                                    <p th:if="${specificSender != null}"><strong>Specifik afsender: </strong> <span th:text="${specificSender}"></span></p>
+                                    <p th:if="${specificRecipient != null}"><strong>Specifik modtager: </strong> <span th:text="${specificRecipient}"></span></p>
+                                </th:block>
+                                <div class="form-group row" th:if="${fhirEnabled}">
+                                    <label class="col-lg-2 col-form-label required">Kategori:</label>
+                                    <div class="col-lg-10">
+                                        <select class="form-control" id="category">
+                                            <option value="">Vælg kategori</option>
+                                            <option th:each="cat : ${categories}"
+                                                    th:value="${cat.code}"
+                                                    th:text="${cat.displayName}"
+                                                    th:selected="${cat == selectedCategory}"></option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-group row" th:if="${!answer || fhirEnabled}">
+                                    <label class="col-lg-2 col-form-label" id="subjectLabel" th:classappend="${!fhirEnabled} ? 'required'">Emne:</label>
+                                    <div class="col-lg-10">
+                                        <input type="text" class="form-control" id="subject" th:value="${subject}">
+                                    </div>
+                                </div>
+                                <th:block th:if="${fhirEnabled}">
+                                    <div class="form-group row" id="priorityRow">
+                                        <label class="col-lg-2 col-form-label">Høj prioritet:</label>
+                                        <div class="col-lg-10">
+                                            <label><input id="priority" type="checkbox" class="i-checks" disabled="disabled"></label>
+                                            <small class="text-muted" id="priorityHint">(Kun tilgængelig for kategorien "Vedr. henvisning")</small>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group row">
+                                        <label class="col-lg-2 col-form-label required">Forfatternavn:</label>
+                                        <div class="col-lg-10">
+                                            <input type="text" class="form-control" id="authorName" th:value="${profileAuthorName}">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group row">
+                                        <label class="col-lg-2 col-form-label required">Forfatterrolle:</label>
+                                        <div class="col-lg-10">
+                                            <select class="form-control" id="authorRole">
+                                                <option value="">Vælg rolle...</option>
+                                                <option th:each="role : ${practitionerRoles}"
+                                                        th:value="${role.name()}"
+                                                        th:text="${role.displayName}"
+                                                        th:selected="${role == profileAuthorRole}"></option>
+                                                <option value="__FREE_TEXT__"
+                                                        th:selected="${profileAuthorRole == null and profileAuthorRoleText != null and !profileAuthorRoleText.isEmpty()}">Anden (fritekst)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group row" id="authorRoleTextRow" style="display: none;">
+                                        <label class="col-lg-2 col-form-label required">Rolle (fritekst):</label>
+                                        <div class="col-lg-10">
+                                            <input type="text" class="form-control" id="authorRoleText" th:value="${profileAuthorRoleText}">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group row">
+                                        <label class="col-lg-2 col-form-label required">Telefonnummer:</label>
+                                        <div class="col-lg-10">
+                                            <input type="text" class="form-control" id="authorPhone" th:value="${profileAuthorPhone}">
+                                        </div>
+                                    </div>
+                                </th:block>
+
+                                <th:block th:unless="${fhirEnabled}">
+                                    <div class="form-group row">
+                                        <label class="col-lg-2 col-form-label">Høj prioritet:</label>
+                                        <div class="col-lg-10">
+                                            <label><input id="priority" type="checkbox" class="i-checks"></label>
+                                        </div>
+                                    </div>
+                                </th:block>
+
 	               			</div>
 		                    <div class="col-lg-12">
-		                        <textarea id="content" class="form-control" rows="10" maxlength="25000" th:utext="${content}"></textarea>
+		                        <label for="content" class="required">Besked:</label>
+		                        <textarea id="content" class="form-control" rows="10" maxlength="25000" th:text="${content}"></textarea>
 	                        </div>
 	                        <p style="text-align: right; padding-right: 15px;"><span id="counter">0</span><span>/25.000</span></p>
+
+							<div class="col-lg-12" th:if="${forwardedSegments != null and !forwardedSegments.empty}">
+								<h4>Dette følger med</h4>
+								<div class="message-segment" th:each="payload : ${forwardedSegments}"
+									 th:classappend="${payload.attachment} ? ' segment-attachment' : ''">
+									<div class="segment-meta" th:unless="${payload.attachment and payload.authorName == null}"
+										 th:text="${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).signature(payload)}">Navn</div>
+									<div th:if="${payload.attachment}" class="segment-file">
+										<i class="fa fa-paperclip"></i>
+										<span th:text="${payload.attachmentTitle}">filnavn</span>
+									</div>
+									<div th:unless="${payload.attachment}" class="segment-body" th:utext="${payload.content}">indhold</div>
+								</div>
+							</div>
 
 							<th:block th:if="${@medcomMailboxConfiguration.isAllowAttachments()}">
 								<div class="col-lg-12" style="margin-top: 20px;">
 									<h3>Vedhæftede filer:</h3>
                                     <p style="color: red" th:if="${expiredFile}">Filen er blevet slettet eller er udløbet. Start venligst forfra</p>
 									<form id="uploadAttachmentForm" enctype="multipart/form-data" name="attachment">
-										<button class="btn btn-white" style="margin-bottom: 20px;" onclick="document.getElementById('fileUpload').click(); return false;"><i class="fa fa-paperclip"></i> Vedhæft fil</button>
+										<button id="attachFileButton" class="btn btn-white" style="margin-bottom: 20px;" onclick="document.getElementById('fileUpload').click(); return false;"><i class="fa fa-paperclip"></i> Vedhæft fil</button>
+										<button class="btn btn-white" style="margin-bottom: 20px; margin-left: 10px;" onclick="mailService.toggleLinkForm(); return false;"><i class="fa fa-link"></i> Vedhæft link</button>
 										<input type="file" name="file" id="fileUpload" style="display: none;"></input>
+										<small id="attachmentsBlockedHint" class="text-muted" style="display: none; margin-left: 10px;">Modtageren kan ikke modtage bilag</small>
 									</form>
+									<div id="linkForm" class="row" style="display: none; margin-bottom: 20px;">
+										<div class="col-lg-4">
+											<input type="text" id="linkTitle" class="form-control" placeholder="Titel på linket">
+										</div>
+										<div class="col-lg-6">
+											<input type="text" id="linkUrl" class="form-control" placeholder="https://...">
+										</div>
+										<div class="col-lg-2">
+											<button class="btn btn-white" onclick="mailService.addLink(); return false;">Tilføj</button>
+										</div>
+									</div>
 									<ul style="list-style: none; padding-left: 0px;" id="attachments">
 									</ul>
 								</div>
@@ -107,7 +210,7 @@
 
 			                <div class="mail-body text-right tooltip-demo d-flex justify-content-between">
 		                        <button type="button" id="saveAsTemplateButton" class="btn btn-secondary" data-toggle="tooltip" data-placement="top" title="Gem som skabelon" onclick="templateService.onSaveTemplateModalOpen()"><i class="fa fa-clipboard"></i> Gem som skabelon</button>
-		                        <button id="sendButton" class="btn btn-primary" data-toggle="tooltip" data-placement="top" title="Send besked" onclick="mailService.send()"><i class="fa fa-reply"></i> Send</button>
+		                        <button id="sendButton" class="btn btn-primary" data-toggle="tooltip" data-placement="top" th:title="${forward} ? 'Videresend besked' : 'Send besked'" onclick="mailService.send()"><i class="fa" th:classappend="${forward} ? 'fa-share' : 'fa-reply'"></i> <span th:text="${forward} ? 'Videresend besked' : 'Send'">Send</span></button>
 			                </div>
                 		</div>
             		</div>
@@ -116,7 +219,7 @@
 	    </div>
 	</div>
 
-	<div th:replace="~{fragments/footer :: scripts(checkbox = true)}" />
+	<div th:replace="~{fragments/footer :: scripts(checkbox = true, select2 = true)}" />
 
 	<div hidden="hidden" th:replace="~{compose_mail/fragments/name_template_modal :: saveTemplateModal}"></div>
 	<script th:src="@{/js/compose_mail.js}" ></script>
@@ -134,6 +237,10 @@
 			let mailService;
 			let templateService;
 			const emailSignature = [[${emailSignature}]];
+			const fhirEnabled = [[${fhirEnabled}]];
+			const sendOnlyUser = [[${sendOnlyUser}]];
+			const forwardHasFiles = [[${forwardHasFiles == true}]];
+			const recipientBlocksAttachments = [[${recipientBlocksAttachments == true}]];
 		+]*/
 
 

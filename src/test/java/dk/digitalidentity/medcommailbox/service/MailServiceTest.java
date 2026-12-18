@@ -9,24 +9,35 @@ import dk.digitalidentity.medcommailbox.dao.InboxDao;
 import dk.digitalidentity.medcommailbox.dao.MailDao;
 import dk.digitalidentity.medcommailbox.datatables.MailDatatableDao;
 import dk.digitalidentity.medcommailbox.model.entity.Mail;
+import dk.digitalidentity.medcommailbox.model.entity.MailPayload;
 import dk.digitalidentity.medcommailbox.model.entity.Patient;
 import dk.digitalidentity.medcommailbox.model.entity.Recipient;
+import dk.digitalidentity.medcommailbox.model.entity.Reference;
+import dk.digitalidentity.medcommailbox.model.entity.enums.CareCommunicationCategory;
 import dk.digitalidentity.medcommailbox.model.entity.enums.EpisodeOfCareStatusCode;
+import dk.digitalidentity.medcommailbox.model.entity.enums.Folder;
 import dk.digitalidentity.medcommailbox.model.entity.enums.IdentifierCode;
+import dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType;
 import dk.digitalidentity.medcommailbox.mapper.EmessageMapper;
 import dk.digitalidentity.medcommailbox.service.dafolo.ArchiveBinaryService;
 import dk.digitalidentity.medcommailbox.service.dafolo.ArchiveXmlService;
 import dk.digitalidentity.medcommailbox.service.dafolo.ArchiveZipBuilder;
 import dk.digitalidentity.medcommailbox.service.dafolo.FilarkivXmlSerializer;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.thymeleaf.ThymeleafAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.thymeleaf.TemplateEngine;
 import org.xml.sax.SAXException;
+
+import java.time.LocalDateTime;
 
 import javax.xml.XMLConstants;
 import javax.xml.validation.SchemaFactory;
@@ -36,7 +47,8 @@ import static org.xmlunit.assertj.XmlAssert.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@ContextConfiguration(classes = { MailService.class, EmessageMapper.class, TemplateEngine.class, JaxbConfiguration.class})
+@ContextConfiguration(classes = { MailService.class, MailViewService.class, MailThreadService.class, BinaryService.class, EmessageMapper.class, JaxbConfiguration.class})
+@ImportAutoConfiguration(ThymeleafAutoConfiguration.class)
 @EnableConfigurationProperties(value = MedcomMailboxConfiguration.class)
 public class MailServiceTest {
     @Autowired
@@ -86,6 +98,75 @@ public class MailServiceTest {
 
         // Then
         assertThat(result.xml()).isValidAgainst(schema);
+    }
+
+    @Test
+    public void arkivPdfListerBilag() {
+        final var mail = mockMail();
+        mail.setOriginalFolder(Folder.SENT);
+        final var bilag = new Reference();
+        bilag.setReferenceType(ReferenceType.BIN);
+        bilag.setFilename("Bilag.pdf");
+        mail.getReferences().add(bilag);
+
+        Assertions.assertThat(mailService.getPdfHtml(mail)).contains("Bilag.pdf");
+    }
+
+    @Test
+    public void pdfViserModtagetSamtaleSomWebvisningen() throws Exception {
+        // Given — teksten er HTML, og <br> uden skråstreg er ikke gyldig XML
+        final var mail = modtagetSamtale(
+                "særlige &lt;tegn&gt; &amp; certificering \u22123<br>næste linje<p style=\"text-align: right;\">Til højre</p>",
+                "Et ældre afsnit");
+
+        // When
+        final String html = mailService.getPdfHtml(mail);
+        final byte[] pdf = mailService.convertHtmlToPdf(html);
+
+        // Then
+        Assertions.assertThat(new PdfTextExtractor(new PdfReader(pdf)).getTextFromPage(1))
+                .contains("særlige <tegn> & certificering -3")
+                .contains("Et ældre afsnit");
+        Assertions.assertThat(html).contains("<p class=\"hoejre\">Til højre</p>");
+    }
+
+    @Test
+    public void pdfHenterIkkeAdresserFraBeskedteksten() {
+        final var mail = modtagetSamtale(
+                "<p style=\"background-image:url(http://127.0.0.1:1/b.png)\">tekst</p>",
+                "<img src=\"http://127.0.0.1:1/a.png\">ældre");
+
+        Assertions.assertThat(mailService.getPdfHtml(mail)).doesNotContain("127.0.0.1");
+    }
+
+    @Test
+    public void dybtIndlejretTekstBliverTilPdf() throws Exception {
+        final var mail = mockMail();
+        mail.setOriginalFolder(Folder.SENT);
+        mail.setContent("<b>".repeat(5000) + "dybt");
+
+        final byte[] pdf = mailService.convertHtmlToPdf(mailService.getPdfHtml(mail));
+
+        Assertions.assertThat(new PdfTextExtractor(new PdfReader(pdf)).getTextFromPage(1)).contains("dybt");
+    }
+
+    private static Mail modtagetSamtale(String egenTekst, String aeldreTekst) {
+        final var mail = mockMail();
+        mail.setOriginalFolder(Folder.INBOX);
+        mail.setCategory(CareCommunicationCategory.NURSING);
+        mail.setSender(createRecipient());
+        mail.setContent(egenTekst);
+        mail.getPayloads().add(afsnit(mail, aeldreTekst, LocalDateTime.of(2026, 11, 30, 9, 0)));
+        mail.getPayloads().add(afsnit(mail, egenTekst, LocalDateTime.of(2026, 12, 1, 11, 0)));
+        return mail;
+    }
+
+    private static MailPayload afsnit(Mail mail, String tekst, LocalDateTime tid) {
+        final var afsnit = new MailPayload();
+        afsnit.setMail(mail);
+        afsnit.setContent(tekst);
+        afsnit.setSentAt(tid);
+        return afsnit;
     }
 
     private static Mail mockMail() {

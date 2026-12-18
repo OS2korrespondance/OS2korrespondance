@@ -20,6 +20,58 @@
             </div>
         </div>
 
+        <!-- Stilletid -->
+        <div class="form-group row mb-3">
+            <label class="col-sm-4 col-form-label">Ingen alarm mellem kl.</label>
+            <div class="col-sm-2">
+                <select id="quietStartSelect" class="form-control"
+                        th:data-current="${monitoringState.quietStartHour}">
+                    <option value="">Altid alarm</option>
+                    <option th:each="h : ${#numbers.sequence(0, 23)}" th:value="${h}" th:text="${#numbers.formatInteger(h, 2)}"></option>
+                </select>
+            </div>
+            <label class="col-sm-auto col-form-label">og</label>
+            <div class="col-sm-2">
+                <select id="quietEndSelect" class="form-control"
+                        th:data-current="${monitoringState.quietEndHour}">
+                    <option th:each="h : ${#numbers.sequence(0, 23)}" th:value="${h}" th:text="${#numbers.formatInteger(h, 2)}"></option>
+                </select>
+            </div>
+            <div class="col-sm-12">
+                <small class="form-text text-muted">Skal passe med de timer hvor MedcomFileSync ikke kører (CronSchedule). Standard er 00-05.</small>
+            </div>
+        </div>
+
+        <div class="ibox">
+            <div class="ibox-title">
+                <em class="fa fa-exclamation-triangle"></em> &nbsp; Advis ved grå kvitteringer
+            </div>
+            <div class="ibox-content">
+                <div class="d-flex mt-3" style="padding-left:15px;">
+                    <div class="ml-1 mr-2">
+                        <input type="checkbox" id="gray-receipt-alarm-toggle" class="i-checks"
+                               th:checked="${monitoringState.grayReceiptAlarmEnabled}">
+                    </div>
+                    <label for="gray-receipt-alarm-toggle">Send alarm hvis en besked mangler kvittering for længe</label>
+                </div>
+
+                <div class="gray-receipt-alarm-config px-3 pt-3"
+                     th:style="${monitoringState.grayReceiptAlarmEnabled} ? '' : 'display:none;'">
+                    <div class="form-group row mb-3">
+                        <label class="col-sm-4 col-form-label">Antal dage uden kvittering</label>
+                        <div class="col-sm-4">
+                            <input type="number" id="gray-receipt-alarm-days" class="form-control" min="1"
+                                   th:value="${monitoringState.grayReceiptAlarmDays}">
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end pb-3">
+                        <button type="button" id="btn-save-gray-receipt-alarm" class="btn btn-primary">
+                            Gem
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <!-- Automatiske alarmer -->
         <div class="ibox">

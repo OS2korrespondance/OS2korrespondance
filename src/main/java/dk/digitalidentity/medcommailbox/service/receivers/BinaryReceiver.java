@@ -117,8 +117,9 @@ public class BinaryReceiver implements MedcomReceiver {
             sendWrongVersionNegativeReceipt(emessage, medcomXml.getFileContents(), null);
             return;
         }
-        if (config.getSenders().stream().noneMatch(s -> s.getEanIdentifier().equals(binaryLetter.getReceiver().getEANIdentifier()))) {
-            log.error("Mail with s3 key {} has a recipient identifier that are not configured on this instance: {}. Skipping this time. You have to update the configuration to receive this mail.", s3Key, binaryLetter.getReceiver().getIdentifier());
+        if (config.getSenders().stream().noneMatch(s -> StringUtils.equals(s.getEanIdentifier(), binaryLetter.getReceiver().getEANIdentifier()))) {
+            log.error("Mail with s3 key {} is addressed to EANIdentifier {} ({} {}), which is not configured as a sender on this instance. Will send negative receipt.",
+                    s3Key, binaryLetter.getReceiver().getEANIdentifier(), binaryLetter.getReceiver().getIdentifierCode(), binaryLetter.getReceiver().getIdentifier());
             negativeReceipt(medcomXml, new UnknownReceiverException());
             return;
         }

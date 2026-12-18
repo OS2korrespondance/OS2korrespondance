@@ -2,6 +2,7 @@ package dk.digitalidentity.medcommailbox.model.entity;
 
 import java.time.LocalDateTime;
 
+import dk.digitalidentity.medcommailbox.model.entity.enums.MessageFormat;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,6 +31,10 @@ public class MedcomLog {
 	
 	@Column
 	private String mailXml;
+
+	/** Sat i stedet for {@link #mailXml} når beskeden er for stor til en databasepakke. */
+	@Column(name = "mail_s3_file_key")
+	private String mailS3FileKey;
 	
 	@Column
 	private LocalDateTime mailTts;
@@ -54,6 +59,19 @@ public class MedcomLog {
 	private String receiptS3FileKey;
 	
 	@Column
+	private int resendCount;
+
+	@Column
+	private LocalDateTime lastSentTts;
+
+	@Column
 	private boolean incomming;
+
+	@Column
+	@Enumerated(EnumType.STRING)
+	private MessageFormat messageFormat;
+
+	@Column
+	private boolean grayReceiptAlarmSent;
 
 }

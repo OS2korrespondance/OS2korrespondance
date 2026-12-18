@@ -18,6 +18,8 @@ services:
     expose:
       - "8385"
     environment:
+      TZ: "Europe/Copenhagen"
+      XDG_CACHE_HOME: "/tmp/.cache"
       spring.datasource.url: "jdbc:mysql://db/os2korrespondance?useSSL=false&serverTimezone=UTC"
       spring.datasource.username: "root"
       spring.datasource.password: "Test1234"
@@ -39,6 +41,13 @@ services:
       di.saml.idp.metadataLocation: "url:https://SOME-IDP-URL-GOES-HERE/sso/saml/metadata"
     volumes:
       - ./security:/app/security
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   medbox-db:

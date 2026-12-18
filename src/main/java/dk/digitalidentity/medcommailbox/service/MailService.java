@@ -4,12 +4,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import com.lowagie.text.DocumentException;
 import dk.digitalidentity.medcommailbox.dao.InboxDao;
@@ -31,6 +34,7 @@ import dk.digitalidentity.medcommailbox.config.MedcomMailboxConfiguration;
 import dk.digitalidentity.medcommailbox.config.Sender;
 import dk.digitalidentity.medcommailbox.dao.MailDao;
 import dk.digitalidentity.medcommailbox.model.entity.Mail;
+import dk.digitalidentity.medcommailbox.model.entity.MailPayload;
 import dk.digitalidentity.medcommailbox.model.entity.enums.Folder;
 import dk.digitalidentity.medcommailbox.datatables.MailDatatableDao;
 import dk.digitalidentity.medcommailbox.datatables.model.MailboxDatatableDTO;
@@ -41,6 +45,13 @@ import org.springframework.web.server.ResponseStatusException;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.xhtmlrenderer.pdf.ITextRenderer;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.safety.Cleaner;
+import org.jsoup.select.NodeTraversor;
+import org.jsoup.safety.Safelist;
+import org.jsoup.helper.W3CDom;
 
 import static org.springframework.data.jpa.domain.Specification.where;
 
@@ -76,6 +87,15 @@ public class MailService {
 
 	@Autowired
 	private ArchiveZipBuilder archiveZipBuilder;
+
+	@Autowired
+	private BinaryService binaryService;
+
+	@Autowired
+	private MailViewService mailViewService;
+
+	private static final Safelist PDF_TEKST = Safelist.none().addTags("br", "p", "pre", "strong", "b", "em", "i", "u").addAttributes("p", "class");
+	private static final int PDF_MAX_DYBDE = 100;
 
 	private static final Pattern INVALID_XML_CHARS =
 			Pattern.compile("[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD]+");
@@ -208,6 +228,10 @@ public class MailService {
 		return mailDao.findById(id);
 	}
 
+	public Mail getByIdForUpdate(long id) {
+		return mailDao.findByIdForUpdate(id);
+	}
+
 	public Mail save(Mail mail) {
 		return mailDao.save(mail);
 	}
@@ -315,49 +339,63 @@ public class MailService {
 		}
 	}
 
-	@SuppressWarnings("UnnecessaryUnicodeEscape")
-    private String sanitizeContent(String content) {
-		if (content == null) return "";
-		content = content.replaceAll("&", "&amp;")
-				.replaceAll("<", "&lt;")
-				.replaceAll(">", "&gt;")
-				.replaceAll("\"", "&quot;")
-				.replaceAll("'", "&#39;");
-		content = content
-				// Replace fancy quotations
-				.replace("“", "\"")
-				.replace("”", "\"")
-				.replace("‘", "'")
-				.replace("’", "'")
-				.replace("´", "'")
-				// Fancy spaces....
-				.replace("\u00A0", "&#160;")
-				.replace("\u202F", " ")
-				.replace("\u2007", " ")
-				.replace("&nbsp;", "&#160;")
-				// Fancy dashes
-        		.replace("\u2010", "-")
-				.replace("\u2011", "-")
-				.replace("\u2013", "-")
-				.replace("\u2014", "-")
-				.replace("\u2212", "-");
-
-		return INVALID_XML_CHARS.matcher(content).replaceAll("");
-	}
-
 	public String getPdfHtml(Mail mail) {
 		var context = new Context();
-		String brNL = mail.getContent().replace("<br/>", "\n");
-		String safeContent = sanitizeContent(brNL);
-		context.setVariable("mail", mail);
-		context.setVariable("content", safeContent);
+		Map<String, Object> attributes = mailViewService.attributes(mail);
+		context.setVariables(attributes);
+		context.setVariable("content", pdfTekst((String) attributes.get("content")));
+		Map<MailPayload, String> segmentTekst = new HashMap<>();
+		Stream.of("threadSegments", "conversation")
+				.flatMap(name -> ((List<?>) attributes.get(name)).stream())
+				.map(MailPayload.class::cast)
+				.forEach(payload -> segmentTekst.put(payload, pdfTekst(payload.getContent())));
+		context.setVariable("segmentTekst", segmentTekst);
+		// En ren Context kan ikke slå @binaryService op som webvisningen gør
+		context.setVariable("binaryService", binaryService);
 		return templateEngine.process("pdf/mail_pdf", context);
+	}
+
+	/** Beskedtekst er HTML fra afsenderen; PDF-motoren henter selv billeder og style-URL'er, så den får kun formateringen. */
+	private static String pdfTekst(String html) {
+		if (html == null) {
+			return "";
+		}
+		Document tekst = Jsoup.parseBodyFragment(html);
+		List<Element> forDybe = new ArrayList<>();
+		NodeTraversor.traverse((node, dybde) -> {
+			if (!(node instanceof Element element)) {
+				return;
+			}
+			if (dybde > PDF_MAX_DYBDE) {
+				forDybe.add(element);
+			}
+			else if ("p".equals(element.normalName())) {
+				// OIOXML's højre- og centreret tekst kommer som style, som renses væk; klassen bærer justeringen.
+				String style = element.attr("style");
+				element.removeAttr("class");
+				if (style.contains("text-align: right")) {
+					element.attr("class", "hoejre");
+				}
+				else if (style.contains("text-align: center")) {
+					element.attr("class", "midte");
+				}
+			}
+		}, tekst.body());
+		// Jsoups rensning og Flying Saucers opsætning går rekursivt i dybden, så dyb indlejring koster minutter eller stakken.
+		forDybe.forEach(Element::unwrap);
+		Document ren = new Cleaner(PDF_TEKST).clean(tekst);
+		ren.outputSettings().prettyPrint(false);
+		return ren.body().html();
 	}
 
 	public byte[] convertHtmlToPdf(String html) throws DocumentException, IOException {
 		var outputStream = new ByteArrayOutputStream();
 		var renderer = new ITextRenderer();
-		renderer.setDocumentFromString(html);
+		// Den indbyggede Helvetica har ikke disse tegn, og uden erstatning forsvinder de fra PDF'en.
+		String tegn = html.replace('\u2010', '-').replace('\u2011', '-').replace('\u2212', '-')
+				.replace('\u202F', ' ').replace('\u2007', ' ');
+		// Beskedteksten er HTML som i webvisningen, og den er ikke nødvendigvis gyldig XML, som Flying Saucer kræver.
+		renderer.setDocument(W3CDom.convert(Jsoup.parse(INVALID_XML_CHARS.matcher(tegn).replaceAll(""))), null);
 		renderer.layout();
 		renderer.createPDF(outputStream);
 		var result = outputStream.toByteArray();
@@ -373,19 +411,11 @@ public class MailService {
 			}
 
 			LocalDateTime cutoff = LocalDateTime.now().minusDays(inbox.getAutoDeleteDays());
-			List<Mail> mailsToAutoDelete = mailDao
-					.findByFolderAndReadTrueAndDraftFalseAndAssociatedIdentifierAndReceivedBefore(
-							Folder.INBOX, inbox.getEanIdentifier(), cutoff);
+			int count = mailDao.autoDelete(Folder.DELETED, LocalDate.now(), inbox.getEanIdentifier(), cutoff);
 
-			for (Mail mail : mailsToAutoDelete) {
-				mail.setFolder(Folder.DELETED);
-				mail.setDeletedDate(LocalDate.now());
-				mailDao.save(mail);
-			}
-
-			if (!mailsToAutoDelete.isEmpty()) {
-				log.info("Auto-deleted {} read mails from inbox {} (EAN: {})",
-						mailsToAutoDelete.size(), inbox.getId(), inbox.getEanIdentifier());
+			if (count > 0) {
+				log.info("Auto-deleted {} mails from inbox {} (EAN: {})",
+						count, inbox.getId(), inbox.getEanIdentifier());
 			}
 		}
 	}

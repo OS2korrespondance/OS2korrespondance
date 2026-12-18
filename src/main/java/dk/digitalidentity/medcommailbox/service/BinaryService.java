@@ -7,12 +7,16 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static dk.digitalidentity.medcommailbox.util.EmessageUtil.makeValidUUID;
 
 @Service
 public class BinaryService {
+    private static final Map<String, List<String>> SAMME_FILTYPE = Map.of("jpeg", List.of("jpeg", "jpg"), "tiff", List.of("tiff", "tif"));
+
     @Autowired
     private BinaryDao binaryDao;
     @Autowired
@@ -52,6 +56,17 @@ public class BinaryService {
             return "file" + "." + reference.getObjectExtensionCode();
         }
         return "ukendfilenavn";
+    }
+
+    /** Et bilag fra en FHIR-besked er navngivet efter sin titel, og uden filendelse ved styresystemet ikke hvad filen er. */
+    public String getDownloadFilename(final Reference reference) {
+        final String filename = getReferenceFilename(reference);
+        final String extension = reference.getObjectExtensionCode();
+        if (StringUtils.isEmpty(extension)
+                || SAMME_FILTYPE.getOrDefault(extension, List.of(extension)).stream().anyMatch(e -> StringUtils.endsWithIgnoreCase(filename, "." + e))) {
+            return filename;
+        }
+        return filename + "." + extension;
     }
 
 

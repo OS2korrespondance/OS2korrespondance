@@ -33,8 +33,9 @@ public class RemoveOldLogsTask {
 
 		log.info("Deleting old logs.");
 		
-		medcomLogService.deleteOldLogs(config.getLogDeleteAfter());
+		// Revisionsloggen ryddes først, så en S3-fejl i den anden oprydning ikke også stopper den.
 		auditLogService.cleanUp(config.getLogDeleteAfter());
+		medcomLogService.deleteOldLogs(config.getLogDeleteAfter());
 		
 		log.info("Done deleting old logs.");
 	}

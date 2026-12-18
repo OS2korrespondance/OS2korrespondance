@@ -18,6 +18,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import dk.digitalidentity.medcommailbox.model.entity.enums.CareCommunicationCategory;
+import dk.digitalidentity.medcommailbox.model.entity.enums.PractitionerRoleCode;
+import dk.digitalidentity.medcommailbox.security.RequireSendAccess;
 import dk.digitalidentity.medcommailbox.session.UserSession;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.io.IOUtils;
@@ -58,6 +61,7 @@ import dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType;
 import dk.digitalidentity.medcommailbox.model.entity.enums.Status;
 import dk.digitalidentity.medcommailbox.datatables.model.MailboxDatatableDTO;
 import dk.digitalidentity.medcommailbox.mapper.EmessageMapper;
+import dk.digitalidentity.medcommailbox.mapper.FhirCareCommunicationMapper;
 import dk.digitalidentity.medcommailbox.security.RequireUserAccess;
 import dk.digitalidentity.medcommailbox.security.SecurityUtil;
 import dk.digitalidentity.medcommailbox.service.AuditLogService;
@@ -69,6 +73,7 @@ import dk.digitalidentity.medcommailbox.service.InboxFolderService;
 import dk.digitalidentity.medcommailbox.service.InboxSubscriberService;
 import jakarta.transaction.Transactional;
 import dk.digitalidentity.medcommailbox.service.MailService;
+import dk.digitalidentity.medcommailbox.service.MailThreadService;
 import dk.digitalidentity.medcommailbox.service.MedcomSenderService;
 import dk.digitalidentity.medcommailbox.service.MessageTemplateService;
 import dk.digitalidentity.medcommailbox.service.RecipientService;
@@ -78,6 +83,7 @@ import dk.digitalidentity.medcommailbox.service.cpr.LogHelper;
 import dk.digitalidentity.medcommailbox.service.cpr.dto.CprLookupDto;
 import dk.digitalidentity.medcommailbox.service.ssr.ISSRService;
 import dk.digitalidentity.medcommailbox.service.ssr.dto.DoctorLookupDto;
+import dk.digitalidentity.medcommailbox.util.PatientIdentifier;
 import dk.oio.rep.medcom_dk.xml.schemas._2012._03._28.ObjectExtensionCodeType;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -96,6 +102,9 @@ public class MailRestController {
 
 	@Autowired
 	private RecipientService recipientService;
+
+	@Autowired
+	private MailThreadService mailThreadService;
 	@Autowired
 	private AuditLogService auditLogService;
 	@Autowired
@@ -128,7 +137,9 @@ public class MailRestController {
 
 	record MailDTO(String subject, String content, String recipientEan, boolean answer, String patientStatus,
 				   String patientName, String patientCpr, boolean highPriority, String senderIdentifier,
-				   String caseId) {
+				   String caseId,
+				   // FHIR fields (null when fhirEnabled is false)
+				   String category, String authorName, String authorRole, String authorRoleText, String authorPhone) {
 	}
 
 	/**
@@ -147,6 +158,11 @@ public class MailRestController {
 		if (bindingResult.hasErrors()) {
 			output.setError(bindingResult.toString());
 			return output;
+		}
+
+		// Kolonnen viser CPR med bindestreg, men søgningen sammenlignes med det gemte nummer uden.
+		if (input.getSearch() != null) {
+			input.getSearch().setValue(PatientIdentifier.normalize(input.getSearch().getValue()));
 		}
 
 		Set<String> constraints = SecurityUtil.getLocationNumberConstraint(configuration.getLocationNumberConstraintName(), configuration);
@@ -346,25 +362,57 @@ public class MailRestController {
 		return details;
 	}
 
+	/** Bilag lægges op ét ad gangen, så grænsen skal måles på summen, ikke på den enkelte fil. */
+	private void rejectIfTooLarge(Mail draft, long extraBytes) {
+		if (draft.getBinaryMessage() == null) {
+			return;
+		}
+		long total = draft.getBinaryMessage().getBinaries().stream()
+				.mapToLong(Binary::getOriginalSize)
+				.sum() + extraBytes;
+		if (total > MedcomSenderService.MAX_ATTACHMENT_BYTES) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.format(
+					"Bilagene ville fylde %d MB, og grænsen er %d MB.",
+					Math.ceilDiv(total, 1024 * 1024), MedcomSenderService.MAX_ATTACHMENT_BYTES / 1024 / 1024));
+		}
+	}
+
+	/** FHIR-beskeder må kun bære MedComs seks bilagstyper; OIOXML-listen er langt bredere. */
+	private ObjectExtensionCodeType attachmentType(String cleanedFilename) {
+		if (configuration.isFhirEnabled() && !FhirCareCommunicationMapper.isAttachmentTypeAllowed(cleanedFilename)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Denne filtype kan ikke vedhæftes. Tilladt er PDF, GIF, JPEG, PNG, TIFF og BMP.");
+		}
+		return Arrays.stream(ObjectExtensionCodeType.values())
+				.filter(t -> {
+					if (StringUtils.endsWithIgnoreCase(cleanedFilename, t.value())) {
+						return true;
+					}
+					if (t.value().equals(ObjectExtensionCodeType.JPEG.value())
+							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "jpg")) {
+						return true;
+					}
+					return t.value().equals(ObjectExtensionCodeType.TIFF.value())
+							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "tif");
+				})
+				.findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Denne filtype supporteres ikke."));
+	}
+
+	@RequireSendAccess
+	@Transactional
 	@PostMapping("/rest/mails/{id}/attachment/add")
 	public ResponseEntity<?> uploadAttachment(@ModelAttribute AttachemntDTO attachment, @PathVariable long id) throws IOException {
-		final Mail draft = mailService.getById(id);
+		final Mail draft = getOwnedDraftForUpdate(id);
 		if (draft == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
+		rejectIfAnswerRecipientBlocksAttachments(draft);
 
 		if (draft.getReferences().size() >= 10) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der må maks uploades 10 vedhæftninger.");
 		}
 
-		if (draft.getBinaryMessage() != null) {
-			long totalSize = draft.getBinaryMessage().getBinaries().stream()
-					.mapToLong(Binary::getOriginalSize)
-					.sum();
-			if (totalSize + attachment.file.getSize() > 100000000) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Størrelsen på de vedhæftede filer overskrider maks (100MB)");
-			}
-		}
+		rejectIfTooLarge(draft, attachment.file.getSize());
 
 		String filename = attachment.file().getOriginalFilename();
 		if (StringUtils.isEmpty(filename)) {
@@ -383,19 +431,7 @@ public class MailRestController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ingen fil uploadet");
 		}
 
-		final ObjectExtensionCodeType objectExtensionCodeType = Arrays.stream(ObjectExtensionCodeType.values())
-				.filter(t -> {
-					if (StringUtils.endsWithIgnoreCase(cleanedFilename, t.value())) {
-						return true;
-					}
-					if (t.value().equals(ObjectExtensionCodeType.JPEG.value())
-							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "jpg")) {
-						return true;
-					}
-					return t.value().equals(ObjectExtensionCodeType.TIFF.value())
-							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "tif");
-				})
-				.findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Denne filtype supporteres ikke."));
+		final ObjectExtensionCodeType objectExtensionCodeType = attachmentType(cleanedFilename);
 
 		if (draft.getBinaryMessage() == null) {
 			final BinaryMessage message = new BinaryMessage();
@@ -433,17 +469,66 @@ public class MailRestController {
 
 	}
 
+	public record LinkAttachmentDTO(String title, String url) {}
+
+	@RequireSendAccess
+	@PostMapping("/rest/mails/{id}/attachment/add-url")
+	public ResponseEntity<?> addLinkAttachment(@PathVariable long id, @RequestBody LinkAttachmentDTO dto) {
+		final Mail draft = getOwnedDraft(id);
+		if (draft == null) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+
+		if (draft.getReferences().size() >= 10) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der må maks uploades 10 vedhæftninger.");
+		}
+
+		final String url = dto.url() == null ? "" : dto.url().trim();
+		if (!url.startsWith("http://") && !url.startsWith("https://")) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adressen skal begynde med http:// eller https://");
+		}
+		if (url.length() > 255) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adressen er for lang. Den må maks være 255 tegn");
+		}
+
+		// Profilen kræver en titel, så adressen selv træder til når brugeren ikke skriver en.
+		final String title = StringUtils.isEmpty(dto.title()) ? url : dto.title().trim();
+		// OIOXML-skemaet giver RefDescription 70 tegn, og titlen ryger med som beskrivelse.
+		if (title.length() > 70) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Titlen er for lang. Den må maks være 70 tegn — skriv en kort titel til linket");
+		}
+
+		final Reference link = new Reference();
+		link.setMail(draft);
+		link.setReferenceType(ReferenceType.URL);
+		link.setReferenceUrl(url);
+		link.setReferenceDescription(title);
+		link.setFilename(title);
+		link.setObjectIdentifier(removeDashes(UUID.randomUUID().toString()));
+		draft.getReferences().add(link);
+
+		final Mail savedMail = mailService.save(draft);
+		return new ResponseEntity<>(savedMail.getReferences().stream()
+				.filter(r -> Objects.equals(r.getObjectIdentifier(), link.getObjectIdentifier()))
+				.map(Reference::getId)
+				.findFirst().orElse(0L), HttpStatus.OK);
+	}
+
 	public record PreloadedAttachmentDTO(String fileName, String content) {}
 
+	@RequireSendAccess
+	@Transactional
 	@PostMapping("/rest/mails/{id}/attachment/add-preloaded")
 	public ResponseEntity<?> addPreloadedAttachment(
 			@PathVariable long id,
 			@RequestBody PreloadedAttachmentDTO attachmentDTO) throws IOException {
 
-		final Mail draft = mailService.getById(id);
+		final Mail draft = getOwnedDraftForUpdate(id);
 		if (draft == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
+		rejectIfAnswerRecipientBlocksAttachments(draft);
 
 		if (draft.getReferences().size() >= 10) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der må maks uploades 10 vedhæftninger.");
@@ -456,14 +541,7 @@ public class MailRestController {
 		// Decode base64 content
 		byte[] content = Base64.getDecoder().decode(attachmentDTO.content());
 
-		if (draft.getBinaryMessage() != null) {
-			long totalSize = draft.getBinaryMessage().getBinaries().stream()
-					.mapToLong(Binary::getOriginalSize)
-					.sum();
-			if (totalSize + content.length > 100000000) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Størrelsen på de vedhæftede filer overskrider maks (100MB)");
-			}
-		}
+		rejectIfTooLarge(draft, content.length);
 
 		String filename = attachmentDTO.fileName();
 		if (StringUtils.isEmpty(filename)) {
@@ -481,19 +559,7 @@ public class MailRestController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ingen fil uploadet");
 		}
 
-		final ObjectExtensionCodeType objectExtensionCodeType = Arrays.stream(ObjectExtensionCodeType.values())
-				.filter(t -> {
-					if (StringUtils.endsWithIgnoreCase(cleanedFilename, t.value())) {
-						return true;
-					}
-					if (t.value().equals(ObjectExtensionCodeType.JPEG.value())
-							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "jpg")) {
-						return true;
-					}
-					return t.value().equals(ObjectExtensionCodeType.TIFF.value())
-							&& StringUtils.endsWithIgnoreCase(cleanedFilename, "tif");
-				})
-				.findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Denne filtype supporteres ikke."));
+		final ObjectExtensionCodeType objectExtensionCodeType = attachmentType(cleanedFilename);
 
 		if (draft.getBinaryMessage() == null) {
 			final BinaryMessage message = new BinaryMessage();
@@ -531,9 +597,10 @@ public class MailRestController {
 				.findFirst().orElse(0L), HttpStatus.OK);
 	}
 
+	@RequireSendAccess
 	@PostMapping("/rest/mails/{id}/attachment/{attachmentId}/delete")
 	public ResponseEntity<?> deleteAttachment(@PathVariable long id, @PathVariable long attachmentId) {
-		final Mail draft = mailService.getById(id);
+		final Mail draft = getOwnedDraft(id);
 		if (draft == null) {
 			return new ResponseEntity<>(HttpStatus.NOT_FOUND);
 		}
@@ -553,9 +620,10 @@ public class MailRestController {
 		return new ResponseEntity<>(HttpStatus.OK);
 	}
 
+	@RequireSendAccess
 	@PostMapping("/rest/mails/{id}/send")
 	public ResponseEntity<?> sendMail(@RequestBody MailDTO dto, @PathVariable long id) {
-		Mail draft = mailService.getById(id);
+		Mail draft = getOwnedDraft(id);
 		if (!dto.answer && (dto.recipientEan == null || dto.recipientEan.isEmpty())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der skal vælges en modtager");
 		}
@@ -563,23 +631,51 @@ public class MailRestController {
 		if (draft == null || (!dto.answer && recipient == null)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
-		if (dto.answer && recipient == null && draft.getAnswerTo() != null) {
-			recipient = draft.getAnswerTo().getSender();
+		if (dto.answer && recipient == null) {
+			// Samme valg som da udkastet blev bygget: svarer man på sin egen afsendte besked, er
+			// afsenderfeltet tomt, og modtageren er den man skrev til.
+			recipient = draft.getRecipient() != null ? draft.getRecipient()
+					: draft.getAnswerTo() != null ? draft.getAnswerTo().getSender() : null;
 		}
+		// Et svar går til den der skrev, også når afsenderen ikke findes i SOR.
+		if (!dto.answer && !recipient.isActive()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Modtageren kan ikke længere modtage korrespondance. Vælg en anden modtager.");
+		}
+		if (recipient != null && recipient.attachmentsBlocked() && carriesFiles(draft)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, draft.getForwardedFrom() != null
+					? "Modtageren kan ikke modtage bilag, og beskeden der videresendes, har bilag. Vælg en anden modtager."
+					: "Modtageren kan ikke modtage bilag. Fjern de vedhæftede filer, eller vælg en anden modtager.");
+		}
+
+		final Set<String> constraints = SecurityUtil.getLocationNumberConstraint(configuration.getLocationNumberConstraintName(), configuration);
 
 		Sender sender = null;
 		if (dto.answer()) {
 			final String associatedIdentifier = draft.getAssociatedIdentifier();
-			sender = configuration.getSenders().stream().filter(s -> s.getIdentifier().equals(associatedIdentifier)).findAny().orElse(null);
+			// identifier-fallback: udkast gemt før associatedIdentifier altid var et lokationsnummer
+			sender = configuration.getSenders().stream()
+					.filter(s -> constraints.contains(s.getEanIdentifier()))
+					.filter(s -> StringUtils.equals(s.getEanIdentifier(), associatedIdentifier) || StringUtils.equals(s.getIdentifier(), associatedIdentifier))
+					.findAny().orElse(null);
 		} else {
-			sender = configuration.getSenders().stream().filter(s -> s.getIdentifier().equals(dto.senderIdentifier)).findAny().orElse(null);
+			sender = configuration.getSenders().stream()
+					.filter(s -> constraints.contains(s.getEanIdentifier()))
+					.filter(s -> s.getIdentifier().equals(dto.senderIdentifier))
+					.findAny().orElse(null);
 		}
 
 		if (sender == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der skal vælges en afsender");
 		}
 
-		if (!dto.answer && dto.subject.trim().isEmpty()) {
+		final String subject = dto.subject == null ? "" : dto.subject;
+		final String patientCpr = PatientIdentifier.normalize(dto.patientCpr);
+		// Et FHIR-svar må skifte trådens emne; OIOXML-svar arver afsenderens og har intet felt.
+		boolean subjectEditable = !dto.answer || configuration.isFhirEnabled();
+		// medcom-careCommunication-6: emnet er kun krævet når kategorien er 'Andet'
+		boolean subjectRequired = !configuration.isFhirEnabled()
+				|| CareCommunicationCategory.OTHER.getCode().equals(dto.category());
+		if (subjectEditable && subjectRequired && subject.trim().isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Beskeden skal have et emne");
 		}
 
@@ -592,7 +688,7 @@ public class MailRestController {
 					"Beskeden indeholder ugyldige tegn (f.eks. emojis). Fjern venligst disse tegn og prøv igen.");
 		}
 
-		if (!dto.answer && containsInvalidUtf8Mb3Chars(dto.subject)) {
+		if (subjectEditable && containsInvalidUtf8Mb3Chars(subject)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
 					"Emnet indeholder ugyldige tegn (f.eks. emojis). Fjern venligst disse tegn og prøv igen.");
 		}
@@ -601,11 +697,16 @@ public class MailRestController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Beskeden er for lang. Den må maks være 25000 tegn");
 		}
 
-		if (!dto.answer && dto.subject.length() > 70) {
+		if (subjectEditable && subject.length() > 70) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Emnet er for langt. Det må maks være 70 tegn");
 		}
 
-		if (!dto.answer) {
+		// En FHIR-videresendelse bærer altid den oprindelige Patient fra forrige bundle.
+		boolean patientLocked = dto.answer || (configuration.isFhirEnabled() && draft.getForwardedFrom() != null);
+		if (!patientLocked) {
+			if (dto.patientName == null || dto.patientName.isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Patientens navn skal udfyldes");
+			}
 			String[] split = dto.patientName.split(" ");
 			String surname = split[split.length - 1];
 			String firstNames = dto.patientName.replace(" " + surname, "");
@@ -613,14 +714,15 @@ public class MailRestController {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Patientens navn er for langt");
 			}
 
-			if (!validCpr(dto.patientCpr)) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Patientens cpr er ikke gyldigt. Det skal være 10 tegn og der må kun anvendes tal.");
+			if (!PatientIdentifier.isValid(patientCpr)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"Patientens nummer er ikke gyldigt. Det skal være 10 tegn: et personnummer, eller et erstatningsnummer med bogstaver i de sidste fire.");
 			}
 		}
 
 		String content = dto.content;
 		boolean answerTooLong = false;
-		if (draft.getAnswerTo() != null) {
+		if (draft.getAnswerTo() != null && !configuration.isFhirEnabled()) {
 			String tryContent = content + "\n______________________________\nSvar til: \n" + draft.getAnswerTo().getContent();
 
 			if (tryContent.replace("\n", "<Break/>").length() > 25000) {
@@ -639,24 +741,73 @@ public class MailRestController {
 		draft.setHighPriority(dto.highPriority);
 		draft.setCaseId(dto.caseId);
 
+		if (subjectEditable) {
+			draft.setSubject(subject);
+		}
+
 		if (!dto.answer) {
 			draft.setRecipient(recipient);
-			draft.setSubject(dto.subject);
+		}
 
+		if (!patientLocked) {
 			Patient patient = new Patient();
 			patient.setName(dto.patientName);
-			patient.setCpr(dto.patientCpr());
+			patient.setCpr(patientCpr);
+			patient.setAlternativeIdentifier(PatientIdentifier.isReplacement(patientCpr));
 			draft.setPatient(patient);
-			draft.getPatient().setEpisodeOfCareStatusCode(EpisodeOfCareStatusCode.valueOf(dto.patientStatus));
+			// Patientstatus er et OIOXML-felt; CareCommunication har ingen tilsvarende oplysning.
+			if (!configuration.isFhirEnabled()) {
+				draft.getPatient().setEpisodeOfCareStatusCode(EpisodeOfCareStatusCode.valueOf(dto.patientStatus));
+			}
+		}
+
+		// Set FHIR fields if present
+		if (configuration.isFhirEnabled()) {
+			if (dto.category() != null && !dto.category().isEmpty()) {
+				CareCommunicationCategory cat = CareCommunicationCategory.fromCode(dto.category());
+				draft.setCategory(cat != null ? cat : CareCommunicationCategory.OTHER);
+			} else {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der skal vælges en kategori");
+			}
+
+			if (dto.authorName() == null || dto.authorName().isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Forfatternavn skal udfyldes");
+			}
+			draft.setAuthorName(dto.authorName());
+
+			if (dto.authorRole() != null && !dto.authorRole().isEmpty() && !"__FREE_TEXT__".equals(dto.authorRole())) {
+				draft.setAuthorRole(PractitionerRoleCode.valueOf(dto.authorRole()));
+				draft.setAuthorRoleText(null);
+			} else if (dto.authorRoleText() != null && !dto.authorRoleText().isBlank()) {
+				draft.setAuthorRole(null);
+				draft.setAuthorRoleText(dto.authorRoleText());
+			} else {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Forfatterrolle skal udfyldes");
+			}
+
+			if (dto.authorPhone() == null || dto.authorPhone().isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Telefonnummer skal udfyldes");
+			}
+			draft.setAuthorPhone(dto.authorPhone());
+
+			// Enforce priority rule: only allowed for regarding-referral
+			if (dto.highPriority() && draft.getCategory() != CareCommunicationCategory.REGARDING_REFERRAL) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"Høj prioritet kan kun sættes for kategorien 'Vedr. henvisning'");
+			}
 		}
 
 		senderService.sendMessage(draft, sender);
-		if (draft.getBinaryMessage() != null) {
+		// for fhir attachments are included in the message
+		if (draft.getBinaryMessage() != null && !configuration.isFhirEnabled()) {
 			senderService.sendBinaryMessage(draft, recipient, sender);
 		}
 		draft.setStatus(Status.WAITING);
-		draft.setAssociatedIdentifier(sender.getIdentifier());
+		draft.setAssociatedIdentifier(sender.getEanIdentifier());
 		draft = mailService.save(draft);
+
+		userSession.setLastSentMailId(draft.getId());
+		userSession.releaseDraft(draft.getId());
 
 		String details = "Modtager: " +
 				findRecipientName(recipient, draft) +
@@ -668,7 +819,25 @@ public class MailRestController {
 			return new ResponseEntity<>("Tidligere korrespondance sendes ikke med i bunden af meddelelsesteksten, da den maksimale længde er overskredet. ", HttpStatus.OK);
 		}
 
-		return new ResponseEntity<>(userSession.getLandingInfo() == null ? draft.getId() : null, HttpStatus.OK);
+		boolean sendOnlyUser = SecurityUtil.isSendOnlyUser();
+
+		// send-only users always need the id to reach the confirmation page,
+		// regardless of the existing landingInfo-based receipt logic
+		Long responseId = sendOnlyUser || userSession.getLandingInfo() == null ? draft.getId() : null;
+
+		return new ResponseEntity<>(responseId, HttpStatus.OK);
+	}
+
+	private boolean carriesFiles(Mail draft) {
+		return draft.getReferences().stream().anyMatch(r -> r.getReferenceType() == ReferenceType.BIN)
+				|| (draft.getForwardedFrom() != null && mailThreadService.carriesFiles(draft.getForwardedFrom()));
+	}
+
+	// Ved svar ligger modtageren fast på udkastet; ellers kendes den først ved afsendelse.
+	private static void rejectIfAnswerRecipientBlocksAttachments(Mail draft) {
+		if (draft.getAnswerTo() != null && draft.getRecipient() != null && draft.getRecipient().attachmentsBlocked()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Modtageren kan ikke modtage bilag");
+		}
 	}
 
 	private static String findRecipientName(final Recipient recipient, final Mail draft) {
@@ -711,38 +880,16 @@ public class MailRestController {
 		return new ResponseEntity<>(inboxFolderId, HttpStatus.OK);
 	}
 
-	private boolean validCpr(String cpr) {
-		if (cpr == null || cpr.length() != 10) {
-			return false;
-		}
-
-		for (char c : cpr.toCharArray()) {
-			if (!Character.isDigit(c)) {
-				return false;
-			}
-		}
-
-		int days = Integer.parseInt(cpr.substring(0, 2));
-		int month = Integer.parseInt(cpr.substring(2, 4));
-
-		if (days < 1 || days > 31) {
-			return false;
-		}
-
-		if (month < 1 || month > 12) {
-			return false;
-		}
-
-		return true;
-	}
-
 	record ExtendedCprLookupResponse(
 			String patientName,
 			String doctorYdernummer,
 			String doctorPraksisbetegnelse,
-			String matchedRecipientEan) {
+			String matchedRecipientEan,
+			String matchedRecipientName,
+			boolean matchedRecipientCanReceiveAttachments) {
 	}
 
+	@RequireSendAccess
 	@GetMapping("/rest/mail/cprlookup/{cpr}/extended")
 	public ResponseEntity<ExtendedCprLookupResponse> getExtendedInfoFromCpr(@PathVariable String cpr) {
 		String patientName = "";
@@ -753,13 +900,9 @@ public class MailRestController {
 
 		Optional<DoctorLookupDto> doctorOpt = issrService.lookupDoctor(cpr);
 		String ydernummer = doctorOpt.map(DoctorLookupDto::getYdernummer).orElse(null);
-		String matchedEan = ydernummer == null
-				? null
-				: recipientService.findByYdernummer(ydernummer)
-						.map(Recipient::getEanIdentifier)
-						.orElse(null);
+		Recipient matched = ydernummer == null ? null : recipientService.findSelectableByYdernummer(ydernummer).orElse(null);
 
-		if (matchedEan == null && ydernummer != null) {
+		if (matched == null && ydernummer != null) {
 			log.info("SF0830: ydernummer {} not found in recipient list (CPR {})", ydernummer, LogHelper.SafeCPR(cpr));
 		}
 
@@ -771,12 +914,15 @@ public class MailRestController {
 				patientName,
 				ydernummer,
 				doctorOpt.map(DoctorLookupDto::getPraksisbetegnelse).orElse(null),
-				matchedEan));
+				matched != null ? matched.getEanIdentifier() : null,
+				matched != null ? matched.getFullOrganisationName() : null,
+				matched != null && !matched.attachmentsBlocked()));
 	}
 
 	public record TemplateDto(String name, String subject, boolean isHighPriority, String content) {
 	}
 
+	@RequireSendAccess
 	@PostMapping("/rest/mail/template/save")
 	public ResponseEntity<?> saveTemplate(@RequestBody TemplateDto templateDto) {
 
@@ -794,6 +940,7 @@ public class MailRestController {
 		return new ResponseEntity<>(HttpStatus.OK);
 	}
 
+	@RequireSendAccess
 	@GetMapping("/rest/mail/template/{templateId}")
 	public ResponseEntity<?> getNameFromCpr(@PathVariable long templateId) {
 		record MessageTemplateDto(long id, String subject, boolean isHighPriority, String content) {
@@ -868,6 +1015,24 @@ public class MailRestController {
 			}
 		}
 		return false;
+	}
+
+	private Mail getOwnedDraft(long id) {
+		requireOwnedDraft(id);
+		return mailService.getById(id);
+	}
+
+	// Låsen holder til transaktionen slutter, så bilag til samme kladde tilføjes ét ad gangen
+	private Mail getOwnedDraftForUpdate(long id) {
+		requireOwnedDraft(id);
+		return mailService.getByIdForUpdate(id);
+	}
+
+	private void requireOwnedDraft(long id) {
+		// Check ownership before lookup so other users' ids cannot be probed
+		if (!userSession.ownsDraft(id)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+		}
 	}
 
 }

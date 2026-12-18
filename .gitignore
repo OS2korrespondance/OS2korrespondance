@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### KOMBIT reference sample (kun til udvikling, ikke versioneret) ###
+doc/kombit-sample/

@@ -1,7 +1,7 @@
 #define AppId "{{1a0eacc0-8770-4299-b6b6-d0cb7c54f14b}"
 #define AppSourceDir "..\S3FileUploader\bin\Debug"
 #define AppName "MedcomFileSync"
-#define AppVersion "1.2.0"
+#define AppVersion "1.2.2"
 #define AppPublisher "Digital Identity"
 #define AppURL "https://digital-identity.dk/"
 
@@ -33,7 +33,8 @@ Source: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.xml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "*.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "*.json"; Excludes: "appsettings.json"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "appsettings.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Run]
 Filename: "{app}\{#AppName}.exe"; Parameters: "install --delayed" 

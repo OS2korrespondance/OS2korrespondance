@@ -1,0 +1,56 @@
+<th:block th:fragment="ownMessage" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+                            <th:block th:if="${mail.fhirMessage}" th:with="signatur=${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).signature(mail)}">
+                                <div th:unless="${#strings.isEmpty(signatur)}" class="segment-meta mail-signature" th:text="${signatur}"></div>
+                            </th:block>
+			                <pre class="mail-body" style="border: 0px; background: #FAFAFA;" th:utext="${content}"></pre>
+		                    <div class="mail-attachment" th:if="${mail.references!=null and !mail.references.empty}">
+		                        <p>
+									<div th:if="${mail.getBinaryMessage() == null and !mail.references.?[referenceType == T(dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType).BIN].isEmpty()}">
+										<p>Vi har endnu ikke modtaget de vedhæftede filer.</p>
+									</div>
+		                            <span><i class="fa fa-paperclip"></i><span th:text="' ' + ${#lists.size(mail.references)} + (${#lists.size(mail.references)} == 1 ? ' fil' : ' filer')"></span></span>
+		                        </p>
+		                        <div class="attachment">
+		                            <div class="file-box" th:each="attachment : ${mail.references}">
+		                                <div class="file" th:if="${T(dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType).BIN == attachment.referenceType}"
+											 th:with="contentType=${T(dk.digitalidentity.medcommailbox.util.MedcomContentType).contentTypeFor(attachment.getObjectExtensionCode())}">
+		                                    <a th:attr="data-attachmentid=${attachment.id},data-contenttype=${contentType}" onclick="mailService.download(this)"
+											   th:with="afsnit=${fileSegments != null} ? ${fileSegments.get(attachment.id)} : null">
+		                                        <span class="corner"></span>
+		                                        <div class="icon" th:switch="${attachment.getObjectExtensionCode()}">
+		                                            <i class="fa fa-image" th:case="'jpeg'"></i>
+		                                            <i class="fa fa-image" th:case="'png'"></i>
+		                                            <i class="fa fa-image" th:case="'gif'"></i>
+		                                            <i class="fa fa-file-pdf-o" th:case="'pdf'"></i>
+													<i class="fa fa-file" th:case="*"></i>
+		                                        </div>
+		                                        <div class="file-name" th:text="${@binaryService.getReferenceFilename(attachment)} + ' (' + ${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).readableFileSize(attachment.getObjectOriginalSize()) + ')'}" style="word-wrap: break-word !important; white-space: normal !important"></div>
+		                                        <div class="file-name" th:if="${attachment.created != null}" th:text="'Oprettet ' + ${#temporals.format(attachment.created, 'dd/MM/yyyy HH:mm')}" title="Oprettet af afsenderen"></div>
+                                            <div class="file-name text-muted" th:if="${afsnit != null}"
+                                                 th:text="${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).signature(afsnit)}" title="Vedhæftet af"></div>
+		                                    </a>
+		                                </div>
+		                                <div class="file" th:if="${T(dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType).SUP == attachment.referenceType}">
+	                                        <span class="corner"></span>
+	                                        <div class="icon">
+	                                            <i class="fa fa-database"></i>
+	                                        </div>
+	                                        <div class="file-name" th:text="${attachment.referenceDescription}" style="word-wrap: break-word !important; white-space: normal !important"></div>
+		                                </div>
+		                                <div class="file" th:if="${T(dk.digitalidentity.medcommailbox.model.entity.enums.ReferenceType).URL == attachment.referenceType}"
+		                                     th:with="linkUrl=${T(dk.digitalidentity.medcommailbox.util.ThymeleafFormatters).linkUrl(attachment.referenceUrl)}">
+		                                	<a th:attr="href=${linkUrl}">
+		                                        <span class="corner"></span>
+		                                        <div class="icon">
+		                                            <i class="fa fa-link"></i>
+		                                        </div>
+		                                        <div class="file-name" th:text="${attachment.referenceDescription}" style="word-wrap: break-word !important; white-space: normal !important"></div>
+		                                        <div class="file-name text-muted" th:text="${attachment.referenceUrl}" style="word-wrap: break-word !important; white-space: normal !important"></div>
+		                                        <div class="file-name" th:if="${attachment.created != null}" th:text="'Oprettet ' + ${#temporals.format(attachment.created, 'dd/MM/yyyy HH:mm')}" title="Oprettet af afsenderen"></div>
+		                                    </a>
+		                                </div>
+		                            </div>
+		                            <div class="clearfix"></div>
+		                        </div>
+	                        </div>
+</th:block>

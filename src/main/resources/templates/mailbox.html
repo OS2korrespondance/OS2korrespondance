@@ -65,13 +65,13 @@
                             <thead>
                             <tr>
                                 <th name="id"><input type="checkbox" id="selectAll" class="i-checks"></th>
-                                <th class="align-middle" ><span>Høj prioritet</span></th>
+                                <th class="align-bottom" title="Høj prioritet"><em class="fa fa-star" aria-hidden="true"></em><span class="sr-only">Høj prioritet</span></th>
                                 <th th:unless="${folder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" class="col-lg-2 align-bottom" >Afsender</th>
                                 <th th:if="${folder == T(dk.digitalidentity.medcommailbox.model.entity.enums.Folder).SENT}" class="col-lg-2 align-bottom" >Modtager</th>
                                 <th class="col-lg-2 align-bottom">Navn</th>
                                 <th class="col-lg-1 align-bottom">Cpr</th>
-                                <th class="col-lg-5 align-bottom" >Emne</th>
-                                <th class="align-bottom">Vedhæftninger</th>
+                                <th class="col-lg-5 align-bottom" th:text="${@medcomMailboxConfiguration.isFhirEnabled()} ? 'Kategori og emne' : 'Emne'">Emne</th>
+                                <th class="align-bottom" title="Vedhæftninger"><i class="fa fa-paperclip" aria-hidden="true"></i><span class="sr-only">Vedhæftninger</span></th>
                                 <th class="align-bottom" >Dato</th>
                                 <th class="align-bottom" ></th>
                             </tr>

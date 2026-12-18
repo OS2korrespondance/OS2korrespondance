@@ -1,0 +1,163 @@
+{
+  "resourceType" : "Bundle",
+  "id" : "Ack-3.4.4-A-AA-50d7a84a-b616-457a-b0bd-c38f066487e0",
+  "meta" : {
+    "profile" : ["http://medcomfhir.dk/ig/acknowledgement/StructureDefinition/medcom-messaging-acknowledgement"]
+  },
+  "type" : "message",
+  "timestamp" : "2025-04-30T09:07:53.2698352+02:00",
+  "entry" : [{
+    "fullUrl" : "https://medcomfhir.dk/acknowledgement/MessageHeader/ae9f1f4e-8dd6-4034-a53f-4abce13f89df",
+    "resource" : {
+      "resourceType" : "MessageHeader",
+      "id" : "ae9f1f4e-8dd6-4034-a53f-4abce13f89df",
+      "meta" : {
+        "profile" : ["http://medcomfhir.dk/ig/acknowledgement/StructureDefinition/medcom-messaging-acknowledgementHeader"]
+      },
+      "text" : {
+        "status" : "generated",
+        "div" : "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"MessageHeader_ae9f1f4e-8dd6-4034-a53f-4abce13f89df\"> </a><p class=\"res-header-id\"><b>Generated Narrative: MessageHeader ae9f1f4e-8dd6-4034-a53f-4abce13f89df</b></p><a name=\"ae9f1f4e-8dd6-4034-a53f-4abce13f89df\"> </a><a name=\"hcae9f1f4e-8dd6-4034-a53f-4abce13f89df\"> </a><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"StructureDefinition-medcom-messaging-acknowledgementHeader.html\">MedComAcknowledgementMessageHeader</a></p></div><p><b>event</b>: <a href=\"http://medcomfhir.dk/ig/terminology/1.4.0/CodeSystem-medcom-messaging-eventCodes.html#medcom-messaging-eventCodes-acknowledgement-message\">MedComMessagingEventCodes: acknowledgement-message</a> (Acknowledgement Message)</p><h3>Destinations</h3><table class=\"grid\"><tr><td style=\"display: none\">-</td><td><b>Extension</b></td><td><b>Endpoint</b></td><td><b>Receiver</b></td></tr><tr><td style=\"display: none\">*</td><td/><td><a href=\"https://sor2.sum.dsdn.dk/#id=441211000016000\">https://sor2.sum.dsdn.dk/#id=441211000016000</a></td><td><a href=\"Organization-647d6881-6506-41d3-aa99-e20369b873fa.html\">Organization Klinik for Ældresygdomme, AUH, Skejby</a></td></tr></table><p><b>sender</b>: <a href=\"Organization-b71333bc-635e-4489-8f09-64a935d6bd91.html\">Organization Sundhedsplejen, Aabenraa kommune</a></p><h3>Sources</h3><table class=\"grid\"><tr><td style=\"display: none\">-</td><td><b>Endpoint</b></td></tr><tr><td style=\"display: none\">*</td><td><a href=\"https://sor2.sum.dsdn.dk/#id=330461000016004\">https://sor2.sum.dsdn.dk/#id=330461000016004</a></td></tr></table><h3>Responses</h3><table class=\"grid\"><tr><td style=\"display: none\">-</td><td><b>Identifier</b></td><td><b>Code</b></td></tr><tr><td style=\"display: none\">*</td><td>7ed8da8d-fd74-4948-bc92-924842b30adf</td><td>OK</td></tr></table><p><b>definition</b>: <code>http://medcomfhir.dk/ig/acknowledgement/medcom-acknowledgement-message-definition|2.0.0</code></p></div>"
+      },
+      "eventCoding" : {
+        "system" : "http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-eventCodes",
+        "code" : "acknowledgement-message"
+      },
+      "destination" : [{
+        "extension" : [{
+          "url" : "http://medcomfhir.dk/ig/messaging/StructureDefinition/medcom-messaging-destinationUseExtension",
+          "valueCoding" : {
+            "system" : "http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-destinationUse",
+            "code" : "primary"
+          }
+        }],
+        "endpoint" : "https://sor2.sum.dsdn.dk/#id=441211000016000",
+        "receiver" : {
+          "reference" : "Organization/647d6881-6506-41d3-aa99-e20369b873fa"
+        }
+      }],
+      "sender" : {
+        "reference" : "Organization/b71333bc-635e-4489-8f09-64a935d6bd91"
+      },
+      "source" : {
+        "endpoint" : "https://sor2.sum.dsdn.dk/#id=330461000016004"
+      },
+      "response" : {
+        "identifier" : "7ed8da8d-fd74-4948-bc92-924842b30adf",
+        "code" : "ok"
+      },
+      "definition" : "http://medcomfhir.dk/ig/acknowledgement/medcom-acknowledgement-message-definition|2.0.0"
+    }
+  },
+  {
+    "fullUrl" : "https://medcomfhir.dk/acknowledgement/Provenance/37c4b333-b137-4def-ab43-13e17b96200b",
+    "resource" : {
+      "resourceType" : "Provenance",
+      "id" : "37c4b333-b137-4def-ab43-13e17b96200b",
+      "meta" : {
+        "profile" : ["http://medcomfhir.dk/ig/messaging/StructureDefinition/medcom-messaging-provenance"]
+      },
+      "text" : {
+        "status" : "generated",
+        "div" : "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Provenance_37c4b333-b137-4def-ab43-13e17b96200b\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Provenance 37c4b333-b137-4def-ab43-13e17b96200b</b></p><a name=\"37c4b333-b137-4def-ab43-13e17b96200b\"> </a><a name=\"hc37c4b333-b137-4def-ab43-13e17b96200b\"> </a><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"file://C:\\Users\\TMS\\TMS\\GitHub\\MedComPublication\\dk-medcom-messaging-v.2.0.0-IG\\output/StructureDefinition-medcom-messaging-provenance.html\">MedComMessagingProvenance</a></p></div><p>Provenance for <a href=\"MessageHeader/7ed8da8d-fd74-4948-bc92-924842b30adf\">MessageHeader/7ed8da8d-fd74-4948-bc92-924842b30adf</a></p><p>Summary</p><table class=\"grid\"><tr><td>Occurrence</td><td>2024-08-15 12:00:00+0200</td></tr><tr><td>Recorded</td><td>2024-08-15 12:00:00+0200</td></tr><tr><td>Activity</td><td><span title=\"Codes:{http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-activityCodes new-message}\">A new message has been sent</span></td></tr></table><p><b>Agents</b></p><table class=\"grid\"><tr><td><b>who</b></td></tr><tr><td><a href=\"Organization-647d6881-6506-41d3-aa99-e20369b873fa.html\">Organization Klinik for Ældresygdomme, AUH, Skejby</a></td></tr></table></div>"
+      },
+      "target" : [{
+        "reference" : "MessageHeader/7ed8da8d-fd74-4948-bc92-924842b30adf"
+      }],
+      "occurredDateTime" : "2024-08-15T12:00:00+02:00",
+      "recorded" : "2024-08-15T12:00:00+02:00",
+      "activity" : {
+        "coding" : [{
+          "system" : "http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-activityCodes",
+          "code" : "new-message"
+        }]
+      },
+      "agent" : [{
+        "who" : {
+          "reference" : "Organization/647d6881-6506-41d3-aa99-e20369b873fa"
+        }
+      }]
+    }
+  },
+  {
+    "fullUrl" : "https://medcomfhir.dk/acknowledgement/Provenance/5d630ab8-6b7b-4d2d-b8bd-35e795820d2b",
+    "resource" : {
+      "resourceType" : "Provenance",
+      "id" : "5d630ab8-6b7b-4d2d-b8bd-35e795820d2b",
+      "meta" : {
+        "profile" : ["http://medcomfhir.dk/ig/messaging/StructureDefinition/medcom-messaging-provenance"]
+      },
+      "text" : {
+        "status" : "generated",
+        "div" : "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Provenance_5d630ab8-6b7b-4d2d-b8bd-35e795820d2b\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Provenance 5d630ab8-6b7b-4d2d-b8bd-35e795820d2b</b></p><a name=\"5d630ab8-6b7b-4d2d-b8bd-35e795820d2b\"> </a><a name=\"hc5d630ab8-6b7b-4d2d-b8bd-35e795820d2b\"> </a><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"file://C:\\Users\\TMS\\TMS\\GitHub\\MedComPublication\\dk-medcom-messaging-v.2.0.0-IG\\output/StructureDefinition-medcom-messaging-provenance.html\">MedComMessagingProvenance</a></p></div><p>Provenance for <a href=\"MessageHeader-ae9f1f4e-8dd6-4034-a53f-4abce13f89df.html\">MessageHeader: event[x] = Acknowledgement Message (MedComMessagingEventCodes#acknowledgement-message); definition = http://medcomfhir.dk/ig/acknowledgement/medcom-acknowledgement-message-definition|2.0.0</a></p><p>Summary</p><table class=\"grid\"><tr><td>Occurrence</td><td>2025-04-30 09:09:18+0200</td></tr><tr><td>Recorded</td><td>2025-04-30 09:09:18+0200</td></tr><tr><td>Activity</td><td><span title=\"Codes:{http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-activityCodes acknowledgement}\">Acknowledgement message has been sent</span></td></tr></table><p><b>Agents</b></p><table class=\"grid\"><tr><td><b>who</b></td></tr><tr><td><a href=\"Organization-b71333bc-635e-4489-8f09-64a935d6bd91.html\">Organization Sundhedsplejen, Aabenraa kommune</a></td></tr></table></div>"
+      },
+      "target" : [{
+        "reference" : "MessageHeader/ae9f1f4e-8dd6-4034-a53f-4abce13f89df"
+      }],
+      "occurredDateTime" : "2025-04-30T09:09:18.304+02:00",
+      "recorded" : "2025-04-30T09:09:18.304+02:00",
+      "activity" : {
+        "coding" : [{
+          "system" : "http://medcomfhir.dk/ig/terminology/CodeSystem/medcom-messaging-activityCodes",
+          "code" : "acknowledgement"
+        }]
+      },
+      "agent" : [{
+        "who" : {
+          "reference" : "Organization/b71333bc-635e-4489-8f09-64a935d6bd91"
+        }
+      }],
+      "entity" : [{
+        "role" : "revision",
+        "what" : {
+          "reference" : "MessageHeader/7ed8da8d-fd74-4948-bc92-924842b30adf"
+        }
+      }]
+    }
+  },
+  {
+    "fullUrl" : "https://medcomfhir.dk/acknowledgement/Organization/b71333bc-635e-4489-8f09-64a935d6bd91",
+    "resource" : {
+      "resourceType" : "Organization",
+      "id" : "b71333bc-635e-4489-8f09-64a935d6bd91",
+      "meta" : {
+        "profile" : ["http://medcomfhir.dk/ig/messaging/StructureDefinition/medcom-messaging-organization"]
+      },
+      "text" : {
+        "status" : "generated",
+        "div" : "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Organization_b71333bc-635e-4489-8f09-64a935d6bd91\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Organization b71333bc-635e-4489-8f09-64a935d6bd91</b></p><a name=\"b71333bc-635e-4489-8f09-64a935d6bd91\"> </a><a name=\"hcb71333bc-635e-4489-8f09-64a935d6bd91\"> </a><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"file://C:\\Users\\TMS\\TMS\\GitHub\\MedComPublication\\dk-medcom-messaging-v.2.0.0-IG\\output/StructureDefinition-medcom-messaging-organization.html\">MedComMessagingOrganization</a></p></div><p><b>identifier</b>: <code>https://www.gs1.org/gln</code>/5790001353308, <code>urn:oid:1.2.208.176.1.1</code>/330461000016004</p><p><b>name</b>: Sundhedsplejen, Aabenraa kommune</p></div>"
+      },
+      "identifier" : [{
+        "system" : "https://www.gs1.org/gln",
+        "value" : "5790001353308"
+      },
+      {
+        "system" : "urn:oid:1.2.208.176.1.1",
+        "value" : "330461000016004"
+      }],
+      "name" : "Sundhedsplejen, Aabenraa kommune"
+    }
+  },
+  {
+    "fullUrl" : "https://medcomfhir.dk/acknowledgement/Organization/647d6881-6506-41d3-aa99-e20369b873fa",
+    "resource" : {
+      "resourceType" : "Organization",
+      "id" : "647d6881-6506-41d3-aa99-e20369b873fa",
+      "meta" : {
+        "profile" : ["http://medcomfhir.dk/ig/messaging/StructureDefinition/medcom-messaging-organization"]
+      },
+      "text" : {
+        "status" : "generated",
+        "div" : "<div xmlns=\"http://www.w3.org/1999/xhtml\"><a name=\"Organization_647d6881-6506-41d3-aa99-e20369b873fa\"> </a><p class=\"res-header-id\"><b>Generated Narrative: Organization 647d6881-6506-41d3-aa99-e20369b873fa</b></p><a name=\"647d6881-6506-41d3-aa99-e20369b873fa\"> </a><a name=\"hc647d6881-6506-41d3-aa99-e20369b873fa\"> </a><div style=\"display: inline-block; background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4; border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\"/><p style=\"margin-bottom: 0px\">Profile: <a href=\"file://C:\\Users\\TMS\\TMS\\GitHub\\MedComPublication\\dk-medcom-messaging-v.2.0.0-IG\\output/StructureDefinition-medcom-messaging-organization.html\">MedComMessagingOrganization</a></p></div><p><b>identifier</b>: <code>https://www.gs1.org/gln</code>/5790001987244, <code>urn:oid:1.2.208.176.1.1</code>/441211000016000</p><p><b>name</b>: Klinik for Ældresygdomme, AUH, Skejby</p></div>"
+      },
+      "identifier" : [{
+        "system" : "https://www.gs1.org/gln",
+        "value" : "5790001987244"
+      },
+      {
+        "system" : "urn:oid:1.2.208.176.1.1",
+        "value" : "441211000016000"
+      }],
+      "name" : "Klinik for Ældresygdomme, AUH, Skejby"
+    }
+  }]
+}

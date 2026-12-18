@@ -12,6 +12,11 @@ table.table-mail {
 	cursor: pointer;
 }
 
+.required::after {
+	content: " *";
+	color: #ed5565;
+}
+
 pre {
     word-break: break-word;
     white-space: pre-wrap;
