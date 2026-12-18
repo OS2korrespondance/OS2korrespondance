@@ -28,6 +28,21 @@
 	                		<div class="col-lg-12" th:with="patientLocked=${answer} or (${forward} and ${fhirEnabled})">
 	                			<p class="text-muted"><span class="required"></span> skal udfyldes</p>
 	                			<th:block th:if="${!answer}">
+	                       			<th:block th:unless="${patientLocked}">
+	                       			<div class="form-group row">
+	                        			<label class="col-lg-2 col-form-label required">Patient cpr:</label>
+	                            		<div class="col-lg-10">
+	                            			<input type="text" class="form-control" id="patientCpr" th:value="${patientCpr}">
+	                            			<small id="gpHint" class="form-text text-muted"></small>
+	                            		</div>
+	                       			</div>
+	                       			<div class="form-group row">
+	                        			<label class="col-lg-2 col-form-label required">Patient navn:</label>
+	                            		<div class="col-lg-10">
+	                            			<input class="form-control" id="patientName" th:value="${patientName}">
+	                            		</div>
+	                       			</div>
+	                       			</th:block>
 		                			<div class="form-group row">
 	                        			<label class="col-lg-2 col-form-label required">Modtager:</label>
 	                            		<div class="col-lg-10">
@@ -50,21 +65,6 @@
 											</select>
 										</div>
 									</div>
-	                       			<th:block th:unless="${patientLocked}">
-	                       			<div class="form-group row">
-	                        			<label class="col-lg-2 col-form-label required">Patient cpr:</label>
-	                            		<div class="col-lg-10">
-	                            			<input type="text" class="form-control" id="patientCpr" th:value="${patientCpr}">
-	                            			<small id="gpHint" class="form-text text-muted"></small>
-	                            		</div>
-	                       			</div>
-	                       			<div class="form-group row">
-	                        			<label class="col-lg-2 col-form-label required">Patient navn:</label>
-	                            		<div class="col-lg-10">
-	                            			<input class="form-control" id="patientName" th:value="${patientName}">
-	                            		</div>
-	                       			</div>
-	                       			</th:block>
 	                       			<!-- Låst patient, men opslaget skal stadig foreslå patientens læge som modtager. -->
 	                       			<input th:if="${patientLocked}" type="hidden" id="patientCpr" th:value="${patientCpr}">
 									<div class="form-group row">

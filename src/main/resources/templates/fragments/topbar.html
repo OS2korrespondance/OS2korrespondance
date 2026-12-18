@@ -60,6 +60,11 @@
                             Modtagere
                         </a>
                     </li>
+                    <li sec:authorize="hasRole('ROLE_ADMIN')" th:class="${page != null && #strings.startsWith(page, 'templates')} ? 'active' : ''">
+                        <a th:href="@{/admin/templates}">
+                            Skabeloner
+                        </a>
+                    </li>
                     <li sec:authorize="hasRole('ROLE_ADMIN')" class="d-lg-none" th:unless="${@medcomMailboxConfiguration.versionConfiguration.latest}">
                         <a th:href="@{/version}" class="text-warning">
                             <i class="fa fa-warning"></i> Ny version

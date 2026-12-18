@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head th:replace="~{fragments/header :: header(datatables = true)}"></head>
+<body class="top-navigation">
+	<div id="wrapper">
+	    <div id="page-wrapper" class="gray-bg">
+			<div th:replace="~{fragments/topbar :: topbar(page=templates)}"></div>
+	        <div class="wrapper wrapper-content">
+		        <div class="row">
+		            <div class="col-lg-1">
+		            </div>
+		            <div class="col-lg-10">
+		            	<div class="ibox">
+							<div class="ibox-title">
+								<h5><em class="fa fa-file-text-o"></em> &nbsp; Skabeloner</h5>
+							</div>
+							<div class="ibox-content">
+								<p class="text-muted">
+									Skabeloner oprettes, når man skriver en besked. Beskeder, der er sendt med en skabelon, påvirkes ikke, hvis skabelonen slettes.
+								</p>
+								<table id="templates" class="table table-hover col-lg-12">
+			                		<thead>
+										<tr>
+											<th>Navn</th>
+											<th>Emne</th>
+											<th style="width: 60px;"></th>
+										</tr>
+									</thead>
+					                <tbody>
+										<tr th:each="template : ${templates}">
+											<td th:text="${template.templateName}"></td>
+											<td th:text="${template.subject}"></td>
+											<td>
+												<button type="button" class="btn btn-white" title="Slet skabelon" onclick="deleteTemplate(this)"
+														th:data-id="${template.id}" th:data-name="${template.templateName}">
+													<em class="fa fa-trash"></em>
+												</button>
+											</td>
+										</tr>
+									</tbody>
+			                	</table>
+							</div>
+						</div>
+		            </div>
+		        </div>
+	        </div>
+	    </div>
+	</div>
+
+	<div th:replace="~{fragments/footer :: scripts(datatables = true)}"></div>
+
+	<script th:inline="javascript">
+		/*<![CDATA[*/
+		/*[+
+			const token = $("meta[name='_csrf']").attr("content");
+		+]*/
+		/*]]>*/
+	</script>
+	<script>
+		let table;
+
+		function deleteTemplate(button) {
+			swal({
+				title: 'Slet skabelon',
+				text: 'Er du sikker på at du vil slette skabelonen "' + button.dataset.name + '"?',
+				type: 'warning',
+				showCancelButton: true,
+				confirmButtonColor: '#DD6B55',
+				confirmButtonText: 'Slet',
+				cancelButtonText: 'Annuller',
+				closeOnConfirm: true,
+				closeOnCancel: true
+			}, async (isConfirmed) => {
+				if (!isConfirmed) {
+					return;
+				}
+				const response = await fetch('/rest/admin/templates/' + button.dataset.id + '/delete', {
+					method: 'POST',
+					headers: { 'X-CSRF-TOKEN': token }
+				});
+				if (!response.ok) {
+					toastr.warning('Skabelonen kunne ikke slettes');
+					return;
+				}
+				table.row($(button).closest('tr')).remove().draw();
+				toastr.success('Skabelonen er slettet');
+			});
+		}
+
+		$(document).ready(function() {
+			table = $('#templates').DataTable({
+				"pageLength" : 25,
+				"bLengthChange": false,
+				"responsive" : true,
+				"autoWidth": false,
+				"order": [ [0, 'asc'] ],
+				"columnDefs": [ { "targets": 2, "orderable": false, "searchable": false } ],
+				"language" : {
+					"search" : "Søg",
+					"info" : "Viser _START_ til _END_ af _TOTAL_ skabeloner",
+					"zeroRecords" : "Der er ingen skabeloner",
+					"emptyTable" : "Der er ingen skabeloner",
+					"infoEmpty" : "",
+					"infoFiltered" : "(ud af _MAX_ skabeloner)",
+					"paginate" : {
+						"previous" : "Forrige",
+						"next" : "Næste"
+					}
+				}
+			});
+		});
+	</script>
+</body>
+</html>

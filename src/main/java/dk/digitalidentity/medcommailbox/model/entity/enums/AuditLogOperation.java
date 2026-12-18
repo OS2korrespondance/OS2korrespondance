@@ -20,6 +20,8 @@ public enum AuditLogOperation {
 	RECIPIENT_CHANGE_NAME("Modtager opdateret"),
 	SOR_IMPORT("Modtagerliste hentet fra SOR"),
 
+	TEMPLATE_DELETED("Skabelon slettet"),
+
 	CPR_LOOKUP("CPR opslået"),
 
 	GP_LOOKUP("Læge opslået via CPR");

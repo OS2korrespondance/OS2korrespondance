@@ -110,6 +110,8 @@ function MailService() {
     // Det første opslag sker automatisk ved indlæsning, hvor en videresendelse allerede bærer
     // patientens navn. Retter brugeren selv nummeret bagefter, skal navnet følge med.
     var foersteOpslag = true;
+    // Kun en modtager fundet ud fra cpr må skiftes af et nyt opslag.
+    var modtagerFraCpr = false;
 
     this.visUpload = function(filnavn) {
         var id = 'upload-' + Date.now();
@@ -197,9 +199,12 @@ function MailService() {
             }
         });
         recipientSelect.on('select2:select', function(e) {
+            modtagerFraCpr = false;
+            $('#gpHint').text('');
             mailService.onRecipientChange(e.params.data.bilag);
         });
         recipientSelect.on('select2:clear', function() {
+            modtagerFraCpr = false;
             mailService.onRecipientChange(true, true);
         });
         var preselected = recipientSelect.find('option:selected');
@@ -212,6 +217,7 @@ function MailService() {
         var recipientSelect = $('#recipient');
         recipientSelect.empty().append(new Option('', '', false, false))
             .append(new Option(name, ean, true, true)).trigger('change');
+        modtagerFraCpr = true;
         mailService.onRecipientChange(canReceiveAttachments);
     }
 
@@ -487,8 +493,25 @@ function MailService() {
         }
 
         const recipientSelect = $('#recipient')
+        if (recipientSelect.length && recipientSelect.val() && !modtagerFraCpr) {
+            if (hint) {
+                const laege = data.matchedRecipientName || data.doctorPraksisbetegnelse
+                hint.textContent = laege && data.matchedRecipientEan !== recipientSelect.val() ? 'Borgerens læge: ' + laege : ''
+            }
+            return
+        }
+
+        const rydModtager = () => {
+            if (recipientSelect.length && recipientSelect.val()) {
+                recipientSelect.val(null).trigger('change')
+                modtagerFraCpr = false
+                mailService.onRecipientChange(true, true)
+            }
+        }
+
         if (data.matchedRecipientEan && recipientSelect.length) {
             if (mailService.hasFiles() && !data.matchedRecipientCanReceiveAttachments) {
+                rydModtager()
                 if (hint) hint.textContent = 'Borgerens læge: ' + data.matchedRecipientName + ' – kan ikke modtage bilag'
                 return
             }
@@ -497,10 +520,7 @@ function MailService() {
             return
         }
 
-        if (recipientSelect.length && recipientSelect.val()) {
-            recipientSelect.val(null).trigger('change')
-            mailService.onRecipientChange(true, true)
-        }
+        rydModtager()
 
         if (hint) {
             if (data.doctorPraksisbetegnelse) {

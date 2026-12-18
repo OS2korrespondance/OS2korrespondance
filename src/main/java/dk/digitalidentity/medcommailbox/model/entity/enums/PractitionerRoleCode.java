@@ -2,9 +2,12 @@ package dk.digitalidentity.medcommailbox.model.entity.enums;
 
 import lombok.Getter;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -150,6 +153,7 @@ public enum PractitionerRoleCode {
 	public static List<PractitionerRoleCode> selectable() {
 		return Arrays.stream(values())
 				.filter(r -> !OUTSIDE_VALUE_SET.contains(r))
+				.sorted(Comparator.comparing(PractitionerRoleCode::getDisplayName, Collator.getInstance(Locale.forLanguageTag("da"))))
 				.toList();
 	}
 }
