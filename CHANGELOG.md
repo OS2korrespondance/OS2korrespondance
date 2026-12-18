@@ -9,6 +9,7 @@ and this project adheres to adher to [Semantic Versioning](http://semver.org/).
 Release 2026r3
 
 ### Added
+- [KORRES-63](https://os2web.atlassian.net/browse/KORRES-63) Mulighed for at slette skabeloner
 - [KORRES-39](https://os2web.atlassian.net/browse/KORRES-39) SOR integration
 - [KORRES-64](https://os2web.atlassian.net/browse/KORRES-64) Begrænsning af adgang til post
 - [KORRES-60](https://os2web.atlassian.net/browse/KORRES-60) Synlig visning af OS2korrespondance version

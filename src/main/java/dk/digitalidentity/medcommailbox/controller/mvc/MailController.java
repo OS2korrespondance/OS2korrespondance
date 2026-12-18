@@ -37,18 +37,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.text.Collator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -59,6 +62,7 @@ import static dk.digitalidentity.medcommailbox.util.NullSafe.nullSafe;
 @Controller
 @Slf4j
 public class MailController {
+	private static final Collator DANSK = Collator.getInstance(Locale.forLanguageTag("da"));
 
 	@Autowired
 	private MailService mailService;
@@ -171,10 +175,10 @@ public class MailController {
 			return "redirect:/mail/" + id;
 		}
 
-		List<Sender> senders = configuration.getSenders();
-		if (!constraints.isEmpty()) {
-			senders = senders.stream().filter(s -> constraints.contains(s.getEanIdentifier())).collect(Collectors.toList());
-		}
+		List<Sender> senders = configuration.getSenders().stream()
+				.filter(s -> constraints.isEmpty() || constraints.contains(s.getEanIdentifier()))
+				.sorted(Comparator.comparing(Sender::getOrganisationName, DANSK))
+				.toList();
 
 		Mail newMail = createDraftMail(mail);
 		if (newMail.getRecipient() == null) {
@@ -229,6 +233,7 @@ public class MailController {
 
 		final List<Sender> senders = configuration.getSenders().stream()
 				.filter(s -> constraints.contains(s.getEanIdentifier()))
+				.sorted(Comparator.comparing(Sender::getOrganisationName, DANSK))
 				.toList();
 
 		//Set fields specific for a forwarded mail
@@ -316,6 +321,7 @@ public class MailController {
 
 		final List<Sender> senders = configuration.getSenders().stream()
 				.filter(s -> constraints.contains(s.getEanIdentifier()))
+				.sorted(Comparator.comparing(Sender::getOrganisationName, DANSK))
 				.toList();
 
 		record MessageTemplateNameOnlyDTO(long id, String name) {
@@ -501,7 +507,11 @@ public class MailController {
 	private void addFhirModelAttributes(Model model, String userId, CareCommunicationCategory selectedCategory) {
 		model.addAttribute("fhirEnabled", configuration.isFhirEnabled());
 		if (configuration.isFhirEnabled()) {
-			model.addAttribute("categories", CareCommunicationCategory.values());
+			// "Andet" står sidst, resten alfabetisk.
+			model.addAttribute("categories", Arrays.stream(CareCommunicationCategory.values())
+					.sorted(Comparator.comparing((CareCommunicationCategory c) -> c == CareCommunicationCategory.OTHER)
+							.thenComparing(CareCommunicationCategory::getDisplayName, DANSK))
+					.toList());
 			model.addAttribute("selectedCategory", selectedCategory);
 			model.addAttribute("practitionerRoles", PractitionerRoleCode.selectable());
 
