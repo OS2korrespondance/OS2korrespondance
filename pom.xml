@@ -19,6 +19,7 @@
 		<java.version>21</java.version>
 		<!-- Docker 29 afviser API-version 1.32, som Testcontainers før 1.21.4 bruger. -->
 		<testcontainers.version>1.21.4</testcontainers.version>
+		<bouncycastle.version>1.87</bouncycastle.version>
 	</properties>
 
 	<dependencyManagement>
@@ -34,6 +35,17 @@
 				<groupId>org.apache.commons</groupId>
 				<artifactId>commons-compress</artifactId>
 				<version>1.27.1</version>
+			</dependency>
+			<!-- OpenSAML trækker en ældre bcpkix ind; den skal følge bcprov. -->
+			<dependency>
+				<groupId>org.bouncycastle</groupId>
+				<artifactId>bcpkix-jdk18on</artifactId>
+				<version>${bouncycastle.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.bouncycastle</groupId>
+				<artifactId>bcutil-jdk18on</artifactId>
+				<version>${bouncycastle.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
@@ -120,7 +132,7 @@
 		<dependency>
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcprov-jdk18on</artifactId>
-			<version>1.78.1</version>
+			<version>${bouncycastle.version}</version>
 		</dependency>
 
 		<dependency>
@@ -193,7 +205,7 @@
 		<dependency>
 			<groupId>org.jsoup</groupId>
 			<artifactId>jsoup</artifactId>
-			<version>1.18.3</version>
+			<version>1.24.1</version>
 		</dependency>
 
 		<dependency>
@@ -210,13 +222,13 @@
 			<groupId>org.xmlunit</groupId>
 			<artifactId>xmlunit-core</artifactId>
 			<scope>test</scope>
-			<version>2.9.1</version>
+			<version>2.14.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.xmlunit</groupId>
 			<artifactId>xmlunit-assertj</artifactId>
 			<scope>test</scope>
-			<version>2.9.1</version>
+			<version>2.14.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -26,6 +26,7 @@ Release 2026r3
 - PDF-eksporten viser hele samtalen og bilagenes metadata
 
 ### Fixed
+- [KORRES-65](https://os2web.atlassian.net/browse/KORRES-65) Modtagere, kategorier, forfatterroller og afsendere på Send besked sorteres alfabetisk
 - [KORRES-55](https://os2web.atlassian.net/browse/KORRES-55) Automatisk sletning tager også ulæste, arkiverede og sendte beskeder
 - [KORRES-57](https://os2web.atlassian.net/browse/KORRES-57) Overvågningsalarmen fra MedcomFileSync viser den egentlige årsag, når fillisten ikke kan hentes
 - MedcomFileSync starter en ny logfil hver nat og beholder kun de seneste 31. Før stoppede logningen, når filen nåede 1 GB
@@ -39,9 +40,11 @@ Release 2026r3
 - Beskeder til et ukendt lokationsnummer afvises med negativ kvittering
 - Positive transportkvitteringer fra VANS-operatøren slettes i stedet for at give alarm
 - De natlige job kører også den nat, sommertiden starter
+- Et CPR-opslag overskriver ikke længere en modtager, brugeren selv har valgt. Patientfelterne står nu før modtageren
 
 ### Security
 - Runtime-image er låst til Corretto 21.0.13.1.2 (CVE-2026-114938)
+- Bouncy Castle er opgraderet til 1.87 og jsoup til 1.24.1 for kendte sårbarheder
 
 ## [1.6.0] - 2026-05-11
 Release 2026r2
